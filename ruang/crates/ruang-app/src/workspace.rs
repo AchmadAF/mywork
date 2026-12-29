@@ -502,8 +502,11 @@ impl Workspace {
     fn active_terminal(&self, cx: &App) -> Option<SessionKey> {
         let (host, sessions) = self.terminal_list(cx);
         let wanted = self.active_terminal.get(&host);
-        let info =
-            sessions.iter().find(|info| Some(&info.id) == wanted).or_else(|| sessions.first())?;
+        let info = sessions
+            .iter()
+            .find(|info| Some(&info.id) == wanted)
+            .or_else(|| sessions.iter().find(|info| info.status.is_running()))
+            .or(sessions.first())?;
         Some((host, info.id))
     }
 
