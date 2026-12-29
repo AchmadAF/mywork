@@ -134,7 +134,7 @@ impl Default for Config {
             side_width: 260.,
             terminal_height: 260.,
             browser_width: 520.,
-            explorer_height: 420.,
+            explorer_height: 320.,
             dark: true,
             backdrop: Backdrop::default(),
             font_size: 13.,

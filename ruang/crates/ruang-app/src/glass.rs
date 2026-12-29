@@ -8,6 +8,7 @@
 use std::{path::PathBuf, rc::Rc};
 
 use gpui_kit::{
+    base::{ResizeHandleRenderer, ResizeHandleState},
     component::{ActiveTheme as _, Theme, ThemeConfig, ThemeMode, ThemeRegistry},
     *,
 };
@@ -83,6 +84,9 @@ fn config(base: &ThemeConfig, dark: bool) -> ThemeConfig {
     if let Some(highlight) = &mut config.highlight {
         // The editor lies on the glass too.
         highlight.editor_background = Some(transparent_black());
+        // Long lines pass below the line numbers, which must cover them.
+        highlight.editor_gutter_background =
+            Some(rgb(if dark { 0x161b24 } else { 0xe9edf4 }).into());
         highlight.editor_active_line =
             Some(if dark { white().opacity(0.06) } else { black().opacity(0.05) });
     }
@@ -101,31 +105,55 @@ pub fn apply(dark: bool, cx: &mut App) {
     theme.dark_theme = dark_theme;
     Theme::change(if dark { ThemeMode::Dark } else { ThemeMode::Light }, None, cx);
     Theme::global_mut(cx).mono_font_size = text;
-    // The room between two panels is enough of a handle.
-    cx.global_mut::<gpui_kit::base::Theme>().resizable.handle = Some(transparent_black());
 }
 
 /// Room around a panel, half of what is between two.
 pub const GAP: Pixels = px(4.);
 
+/// Edges that catch the light, over a soft shadow.
 fn rim(dark: bool) -> Vec<BoxShadow> {
+    let shadow = |color: Hsla, down: f32, blur: f32, inset: bool| BoxShadow {
+        color,
+        offset: point(px(0.), px(down)),
+        blur_radius: px(blur),
+        spread_radius: px(0.),
+        inset,
+    };
+    let light = |alpha: f32| white().opacity(alpha);
     vec![
-        BoxShadow {
-            color: black().opacity(if dark { 0.28 } else { 0.10 }),
-            offset: point(px(0.), px(4.)),
-            blur_radius: px(14.),
-            spread_radius: px(-2.),
-            inset: false,
-        },
-        // Light that catches the upper edge.
-        BoxShadow {
-            color: white().opacity(if dark { 0.20 } else { 0.95 }),
-            offset: point(px(0.), px(1.)),
-            blur_radius: px(0.),
-            spread_radius: px(0.),
-            inset: true,
-        },
+        shadow(black().opacity(if dark { 0.26 } else { 0.10 }), 4., 14., false),
+        shadow(light(if dark { 0.07 } else { 0.35 }), 0., 22., true),
+        shadow(light(if dark { 0.30 } else { 1. }), 1., 0., true),
     ]
+}
+
+/// What shows between two panels when the pointer can move them apart.
+pub fn grip() -> ResizeHandleRenderer {
+    Rc::new(|handle, _, cx| {
+        let (length, alpha) = match handle.state() {
+            state if state.is_active() => (44., 0.9),
+            ResizeHandleState::Hovered => (28., 0.5),
+            _ => (0., 0.),
+        };
+        let bar = div().flex_none().rounded(px(2.)).bg(cx.theme().foreground.opacity(alpha));
+        let line = div().flex_none().flex();
+        // The bar is wider than the line it is on, so it is moved back by half.
+        Some(match handle.axis() {
+            Axis::Horizontal => line
+                .w(px(1.))
+                .h_full()
+                .items_center()
+                .child(bar.w(px(3.)).h(px(length)).ml(px(-1.)))
+                .into_any_element(),
+            Axis::Vertical => line
+                .h(px(1.))
+                .w_full()
+                .items_start()
+                .justify_center()
+                .child(bar.h(px(3.)).w(px(length)).mt(px(-1.)))
+                .into_any_element(),
+        })
+    })
 }
 
 /// A panel of glass. `thick` glass is for text that is read for long.
@@ -133,10 +161,10 @@ pub fn panel(thick: bool, cx: &App) -> Div {
     let theme = cx.theme();
     let dark = theme.is_dark();
     let (top, bottom, edge, alpha) = match (dark, thick) {
-        (true, true) => (0x1b212c, 0x0d1016, 0.13, 0.70),
-        (true, false) => (0x1b212c, 0x0d1016, 0.13, 0.48),
-        (false, true) => (0xffffff, 0xf3f6fb, 0.75, 0.80),
-        (false, false) => (0xffffff, 0xf3f6fb, 0.75, 0.58),
+        (true, true) => (0x1b212c, 0x0d1016, 0.16, 0.64),
+        (true, false) => (0x1b212c, 0x0d1016, 0.16, 0.42),
+        (false, true) => (0xffffff, 0xf3f6fb, 0.75, 0.74),
+        (false, false) => (0xffffff, 0xf3f6fb, 0.75, 0.50),
     };
     let tint = |color: u32| Hsla::from(rgb(color)).opacity(alpha);
     div()
@@ -181,12 +209,12 @@ const SMALL: (u32, u32) = (96, 60);
 const LARGE: (u32, u32) = (640, 400);
 
 /// Makes the picture behind the glass. Takes a moment, so not while drawing.
-pub fn picture(backdrop: Backdrop) -> RenderImage {
+pub fn picture(backdrop: Backdrop, dark: bool) -> RenderImage {
     let small = match backdrop {
         Backdrop::Wallpaper => wallpaper().unwrap_or_else(aurora),
         Backdrop::Aurora => aurora(),
     };
-    RenderImage::new(vec![Frame::new(soften(&small))])
+    RenderImage::new(vec![Frame::new(soften(&small, dark))])
 }
 
 fn wallpaper() -> Option<RgbImage> {
@@ -221,18 +249,32 @@ fn aurora() -> RgbImage {
     })
 }
 
-/// Blurs a picture, makes its colours stronger, and enlarges it. The result
-/// has its colours in the order the renderer wants: blue first.
-fn soften(small: &RgbImage) -> RgbaImage {
+/// Blurs a picture, brings it to the brightness that suits the theme, and
+/// enlarges it. The result has its colours in the order the renderer wants:
+/// blue first.
+fn soften(small: &RgbImage, dark: bool) -> RgbaImage {
+    let grey = |[r, g, b]: [f32; 3]| r * 0.3 + g * 0.6 + b * 0.1;
     let soft = imageops::blur(small, 5.);
+    let count = soft.pixels().len() as f32;
+    let mean = soft.pixels().map(|pixel| grey(pixel.0.map(f32::from))).sum::<f32>() / count;
+    // Glass over a dark picture would look like no glass at all, and over a
+    // dark one in the light theme like dirt.
+    let gain = (78. / mean.max(1.)).clamp(0.6, 3.);
+    let fade = (50. / (255. - mean).max(1.)).min(1.);
+    // Fading takes from the colours too, which this gives back.
+    let strength = if dark { 1.5 } else { (1.3 / fade).min(4.) };
+
     let large = imageops::resize(&soft, LARGE.0, LARGE.1, FilterType::CatmullRom);
     RgbaImage::from_fn(LARGE.0, LARGE.1, |x, y| {
         let color = large.get_pixel(x, y).0.map(f32::from);
-        let grey = color[0] * 0.3 + color[1] * 0.6 + color[2] * 0.1;
+        let grey = grey(color);
         // A little noise, as a slow gradient would show its steps.
         let noise = (x.wrapping_mul(73_856_093) ^ y.wrapping_mul(19_349_663)) >> 7 & 3;
-        let [r, g, b] = color
-            .map(|part| (grey + (part - grey) * 1.4 + noise as f32 - 1.5).clamp(0., 255.) as u8);
+        let [r, g, b] = color.map(|part| {
+            let part = grey + (part - grey) * strength;
+            let part = if dark { part * gain } else { 255. - (255. - part) * fade };
+            (part + noise as f32 - 1.5).clamp(0., 255.) as u8
+        });
         Pixel([b, g, r, 255])
     })
 }
@@ -244,20 +286,33 @@ mod tests {
 
     use super::*;
 
+    fn halves(left: [u8; 3], right: [u8; 3]) -> RgbImage {
+        RgbImage::from_fn(SMALL.0, SMALL.1, |x, _| Rgb(if x < SMALL.0 / 2 { left } else { right }))
+    }
+
     #[test]
     fn the_picture_is_soft_and_in_the_order_of_the_renderer() {
-        // Half red, half blue.
-        let small = RgbImage::from_fn(SMALL.0, SMALL.1, |x, _| {
-            if x < SMALL.0 / 2 { Rgb([200, 40, 40]) } else { Rgb([40, 40, 200]) }
-        });
-        let large = soften(&small);
+        let large = soften(&halves([120, 40, 40], [40, 40, 120]), true);
         assert_eq!(large.dimensions(), LARGE);
         let [blue, _, red, alpha] = large.get_pixel(10, 200).0;
-        assert!(red > 180 && blue < 60 && alpha == 255);
+        assert!(red > 2 * blue && alpha == 255);
         let steps = (1..LARGE.0).map(|x| {
             let red = |x| i32::from(large.get_pixel(x, 200).0[2]);
             (red(x) - red(x - 1)).abs()
         });
         assert!(steps.max().unwrap() < 12);
+    }
+
+    #[test]
+    fn any_picture_suits_the_theme() {
+        let mean = |picture: RgbaImage| {
+            let sum: u32 = picture.pixels().map(|pixel| u32::from(pixel.0[1])).sum();
+            sum / (LARGE.0 * LARGE.1)
+        };
+        for grey in [30, 128, 250] {
+            let small = halves([grey; 3], [grey; 3]);
+            assert!((60..160).contains(&mean(soften(&small, true))));
+            assert!(mean(soften(&small, false)) > 195);
+        }
     }
 }

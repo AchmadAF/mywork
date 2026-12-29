@@ -243,8 +243,8 @@ impl Workspace {
 
     /// Makes the picture behind the glass, aside as it takes a moment.
     fn paint_picture(&mut self, cx: &mut Context<Self>) {
-        let backdrop = self.config.backdrop;
-        let picture = cx.background_spawn(async move { glass::picture(backdrop) });
+        let (backdrop, dark) = (self.config.backdrop, self.config.dark);
+        let picture = cx.background_spawn(async move { glass::picture(backdrop, dark) });
         cx.spawn(async move |this, cx| {
             let picture = picture.await;
             let _ = this.update(cx, |this, cx| {
@@ -309,12 +309,16 @@ impl Workspace {
             front => self.config.front = front,
         }
         self.toggled(window, cx);
+        self.focus_active(window, cx);
     }
 
     fn toggle_side(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         let shown = !self.shows_side();
         self.show_side(shown);
         self.toggled(window, cx);
+        if !shown {
+            self.focus_active(window, cx);
+        }
     }
 
     fn show_side(&mut self, shown: bool) {
@@ -372,6 +376,7 @@ impl Workspace {
             Slot::Browser => {
                 self.reveal(Front::Browser);
                 self.toggled(window, cx);
+                self.focus_active(window, cx);
             }
         }
         if let Some(place) = self.slots(cx).iter().position(|other| *other == slot) {
@@ -1069,6 +1074,7 @@ impl Workspace {
     fn change_theme(&mut self, cx: &mut Context<Self>) {
         self.config.dark = !self.config.dark;
         glass::apply(self.config.dark, cx);
+        self.paint_picture(cx);
         self.save_soon(cx);
         cx.notify();
     }
@@ -1445,7 +1451,9 @@ impl Workspace {
         {
             self.config.terminal_height = terminal.into();
         }
-        if let [_, explorer] = self.side_rows.read(cx).sizes()[..] {
+        if let [_, explorer] = self.side_rows.read(cx).sizes()[..]
+            && self.config.active_project.is_some()
+        {
             self.config.explorer_height = explorer.into();
         }
         self.save_soon(cx);
@@ -1480,12 +1488,14 @@ impl Render for Workspace {
         let projects = glass::panel(false, cx).child(self.render_projects(cx)).into_any_element();
         let files = glass::panel(false, cx).py_1().child(self.explorer.clone()).into_any_element();
         let side = v_resizable("side")
+            .with_handle_appearance(glass::grip())
             .with_state(&self.side_rows)
             .child(resizable_panel().size_range(px(80.)..Pixels::MAX).child(framed(projects)))
             .child(
                 resizable_panel()
                     .size(px(config.explorer_height))
                     .size_range(px(100.)..Pixels::MAX)
+                    .visible(config.active_project.is_some())
                     .child(framed(files)),
             )
             .on_resize(resized(cx));
@@ -1498,6 +1508,7 @@ impl Render for Workspace {
         let columns = if in_tabs {
             let front = self.render_front(cx);
             h_resizable("tab-columns")
+                .with_handle_appearance(glass::grip())
                 .with_state(&self.tab_columns)
                 .child(side)
                 .child(resizable_panel().size_range(px(300.)..Pixels::MAX).child(framed(front)))
@@ -1506,6 +1517,7 @@ impl Render for Workspace {
             let work = self.render_center(cx).into_any_element();
             let terminals = self.render_terminals(cx).into_any_element();
             let center = v_resizable("center")
+                .with_handle_appearance(glass::grip())
                 .with_state(&self.rows)
                 .child(resizable_panel().size_range(px(120.)..Pixels::MAX).child(framed(work)))
                 .child(
@@ -1519,6 +1531,7 @@ impl Render for Workspace {
                 .on_resize(resized(cx));
             let pages = self.render_browser(cx).into_any_element();
             h_resizable("columns")
+                .with_handle_appearance(glass::grip())
                 .with_state(&self.columns)
                 .child(side)
                 .child(resizable_panel().size_range(px(300.)..Pixels::MAX).child(center))
@@ -1535,7 +1548,7 @@ impl Render for Workspace {
         // The picture is made even by the theme's own colour, so that text on
         // the glass reads the same over any wallpaper.
         let theme = cx.theme();
-        let veil = theme.background.opacity(if theme.is_dark() { 0.42 } else { 0.38 });
+        let veil = theme.background.opacity(if theme.is_dark() { 0.22 } else { 0.10 });
         let backdrop = self.picture.clone().map(|picture| {
             div()
                 .absolute()
@@ -1564,10 +1577,10 @@ impl Render for Workspace {
             }))
             .on_action(cx.listener(|this, _: &ToggleTerminal, window, cx| {
                 this.toggle(Front::Terminal, window, cx);
+                // Beside other work too, as it was asked for.
                 let shown = this.active_terminal(cx).filter(|_| this.shows_terminals());
-                match shown.and_then(|key| this.terminals.get(&key)) {
-                    Some((view, _)) => cx.focus_view(&view.clone(), window),
-                    None => this.focus_active(window, cx),
+                if let Some((view, _)) = shown.and_then(|key| this.terminals.get(&key)) {
+                    cx.focus_view(&view.clone(), window);
                 }
             }))
             .on_action(cx.listener(|this, _: &NewTerminal, window, cx| {

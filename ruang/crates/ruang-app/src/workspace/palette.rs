@@ -223,7 +223,7 @@ impl Workspace {
                 let items = entries.iter().map(Entry::item);
                 command = command.group(CommandGroup::new().label(*label).items(items));
             }
-            dialog.close_button(false).w(px(620.)).p_0().child(command)
+            dialog.close_button(false).w(px(620.)).p(px(5.)).child(command)
         });
     }
 }

@@ -505,6 +505,7 @@ impl Explorer {
             .h(ROW)
             .w_full()
             .gap_1()
+            .rounded(px(6.))
             .pl(px(8. + 14. * row.depth as f32))
             .pr_2()
             .text_sm()
@@ -571,7 +572,7 @@ impl Render for Explorer {
                 this.child(div().p_3().text_sm().text_color(cx.theme().danger).child(error))
             })
             .child(
-                div().id("files-area").flex_1().min_h_0().child(list).context_menu(
+                div().id("files-area").px_1p5().flex_1().min_h_0().child(list).context_menu(
                     move |menu, _, _| Self::menu(menu, &this, &host, &root, true, true),
                 ),
             )

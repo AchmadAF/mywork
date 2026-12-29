@@ -18,7 +18,6 @@ use ruang_proto::SessionInfo;
 
 use super::{Front, Slot, Workspace, side::Listed};
 use crate::{
-    glass,
     hosts::{self, HostKey},
     paths,
     pill::{Act, act},

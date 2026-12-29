@@ -28,6 +28,37 @@ use crate::{
     pill::{Pill, act, strip},
 };
 
+/// The shortcuts that work in a page as they do beside it. A page gets the
+/// keys first and could make them up, so these only change what is shown.
+const KEYS: [&str; 11] = [
+    "ctrl-tab",
+    "ctrl-shift-tab",
+    "ctrl-shift-b",
+    "ctrl-shift-e",
+    "ctrl-shift-h",
+    "ctrl-shift-l",
+    "ctrl-shift-m",
+    "ctrl-shift-p",
+    "ctrl-shift-s",
+    "ctrl-`",
+    "f11",
+];
+
+/// Has a page pass those keys on.
+fn key_script() -> String {
+    format!(
+        "addEventListener('keydown', event => {{
+            if (event.altKey || event.metaKey) return;
+            const name = (event.ctrlKey ? 'ctrl-' : '') + (event.shiftKey ? 'shift-' : '')
+                + event.key.toLowerCase();
+            if (!{KEYS:?}.includes(name)) return;
+            event.preventDefault();
+            event.stopImmediatePropagation();
+            window.ipc.postMessage(name);
+        }}, true);"
+    )
+}
+
 const SLEEP_AFTER: Duration = Duration::from_secs(5 * 60);
 
 enum PageEvent {
@@ -35,6 +66,7 @@ enum PageEvent {
     Loading(usize, String),
     Loaded(usize, String),
     Open(String),
+    Key(&'static str),
 }
 
 struct Page {
@@ -272,11 +304,17 @@ impl Browser {
         let send = |events: &mpsc::UnboundedSender<PageEvent>, event| {
             let _ = events.unbounded_send(event);
         };
-        let (titles, loads, windows) =
-            (self.events.clone(), self.events.clone(), self.events.clone());
+        let (titles, loads, windows, keys) =
+            (self.events.clone(), self.events.clone(), self.events.clone(), self.events.clone());
         let builder = WebViewBuilder::new_with_web_context(&mut self.context)
             .with_url(&page.url)
             .with_devtools(true)
+            .with_initialization_script(key_script())
+            .with_ipc_handler(move |message| {
+                if let Some(key) = KEYS.iter().find(|key| *key == message.body()) {
+                    send(&keys, PageEvent::Key(*key));
+                }
+            })
             .with_document_title_changed_handler(move |title| {
                 send(&titles, PageEvent::Title(id, title));
             })
@@ -308,6 +346,16 @@ impl Browser {
         match event {
             PageEvent::Open(url) => {
                 self.open(url, window, cx);
+                return;
+            }
+            PageEvent::Key(key) => {
+                if let Some(view) = self.view() {
+                    let _ = view.read(cx).raw().focus_parent();
+                }
+                if let Ok(key) = Keystroke::parse(key) {
+                    // After this, as the workspace may change this view.
+                    window.defer(cx, move |window, cx| drop(window.dispatch_keystroke(key, cx)));
+                }
                 return;
             }
             PageEvent::Title(id, title) => {
