@@ -4,6 +4,8 @@ use gpui_kit::{component::ActiveTheme as _, prelude::FluentBuilder as _, *};
 use ruang_client::HostStatus;
 use ruang_proto::{PermissionMode, SessionInfo, SessionStatus};
 
+use crate::paths;
+
 pub fn session_text(status: SessionStatus) -> &'static str {
     match status {
         SessionStatus::Idle => "Siap",
@@ -63,5 +65,31 @@ pub fn permission_text(mode: PermissionMode) -> &'static str {
         PermissionMode::Ask => "Tanya dulu",
         PermissionMode::AcceptEdits => "Edit file tanpa tanya",
         PermissionMode::Bypass => "Tanpa tanya sama sekali",
+    }
+}
+
+/// Shells put the user, the host and the whole path in the title, of which
+/// only the folder tells one terminal from another.
+pub fn terminal_title(title: &str) -> SharedString {
+    let place = title.split_once(": ").filter(|(who, _)| who.contains('@'));
+    match place {
+        Some((_, path)) if path.starts_with(['/', '~']) => paths::name(path).to_owned().into(),
+        _ => title.to_owned().into(),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    // GPUI has a `test` of its own.
+    use core::prelude::v1::test;
+
+    use super::*;
+
+    #[test]
+    fn shows_the_folder_of_a_shell() {
+        assert_eq!(terminal_title("me@home: /srv/app"), "app");
+        assert_eq!(terminal_title("me@home: ~"), "~");
+        assert_eq!(terminal_title("vim: notes"), "vim: notes");
+        assert_eq!(terminal_title("PowerShell"), "PowerShell");
     }
 }

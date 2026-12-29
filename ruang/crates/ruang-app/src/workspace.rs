@@ -100,6 +100,7 @@ pub struct Workspace {
     browser: Entity<Browser>,
     tabs: Vec<OpenTab>,
     active: usize,
+    tab_scroll: ScrollHandle,
     /// The plain terminals that were looked at.
     terminals: HashMap<SessionKey, (Entity<TerminalView>, Subscription)>,
     active_terminal: HashMap<HostKey, SessionId>,
@@ -145,6 +146,7 @@ impl Workspace {
             browser,
             tabs: Vec::new(),
             active: 0,
+            tab_scroll: ScrollHandle::new(),
             terminals: HashMap::new(),
             active_terminal: HashMap::new(),
             columns: cx.new(|_| ResizableState::default()),
@@ -315,6 +317,7 @@ impl Workspace {
 
     fn select(&mut self, index: usize, window: &mut Window, cx: &mut Context<Self>) {
         self.active = index.min(self.tabs.len().saturating_sub(1));
+        self.tab_scroll.scroll_to_item(self.active);
         self.sync(window, cx);
         self.focus_active(window, cx);
         self.save_soon(cx);
@@ -884,6 +887,8 @@ impl Workspace {
         TabBar::new("tabs")
             .selected_index(self.active)
             .menu(true)
+            .max_width(px(220.))
+            .track_scroll(&self.tab_scroll)
             .on_click(cx.listener(|this, index: &usize, window, cx| {
                 this.select(*index, window, cx);
             }))
@@ -972,6 +977,8 @@ impl Workspace {
         let theme = cx.theme();
         let clicked = host.clone();
         let tabs = TabBar::new("terminals")
+            .min_h(px(32.))
+            .max_width(px(200.))
             .selected_index(selected)
             .on_click(cx.listener(move |this, index: &usize, window, cx| {
                 if let Some(session) = ids.get(*index) {
@@ -981,17 +988,20 @@ impl Workspace {
             .children(sessions.iter().map(|info| {
                 let (host, session) = (host.clone(), info.id);
                 let ended = !info.status.is_running();
-                Tab::new().label(info.title.clone()).when(ended, |tab| tab.opacity(0.6)).suffix(
-                    Button::new(("close-terminal", session))
-                        .ghost()
-                        .xsmall()
-                        .icon(IconName::Close)
-                        .tooltip("Hentikan dan tutup")
-                        .on_click(cx.listener(move |this, _, _, cx| {
-                            cx.stop_propagation();
-                            this.hosts.read(cx).send(&host, Request::Close { session });
-                        })),
-                )
+                Tab::new()
+                    .label(status::terminal_title(&info.title))
+                    .when(ended, |tab| tab.opacity(0.6))
+                    .suffix(
+                        Button::new(("close-terminal", session))
+                            .ghost()
+                            .xsmall()
+                            .icon(IconName::Close)
+                            .tooltip("Hentikan dan tutup")
+                            .on_click(cx.listener(move |this, _, _, cx| {
+                                cx.stop_propagation();
+                                this.hosts.read(cx).send(&host, Request::Close { session });
+                            })),
+                    )
             }))
             .suffix(
                 Button::new("add-terminal")
@@ -1045,6 +1055,7 @@ impl Workspace {
             _ => None,
         });
         StatusBar::new()
+            .min_h(px(28.))
             .when(!branch.is_empty(), |bar| bar.left(format!("Branch {branch}")))
             .when_some(failed, |bar, failed| {
                 bar.left(div().max_w(px(560.)).truncate().child(failed))

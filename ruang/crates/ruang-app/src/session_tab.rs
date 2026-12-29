@@ -2,7 +2,7 @@
 
 use gpui_kit::{
     component::{
-        ActiveTheme as _, IconName, Selectable as _, Sizable as _,
+        ActiveTheme as _, Selectable as _, Sizable as _,
         button::{Button, ButtonVariants as _},
         h_flex, v_flex,
     },
@@ -202,8 +202,8 @@ impl Render for SessionTab {
                 Button::new("discard")
                     .small()
                     .ghost()
-                    .icon(IconName::Delete)
-                    .tooltip("Buang sesi ini")
+                    .label("Buang")
+                    .tooltip("Buang sesi ini beserta branch-nya")
                     .on_click(cx.listener(move |this, _, _, cx| {
                         let title = this.info(cx).map(|info| info.title.clone());
                         let me = cx.weak_entity();
