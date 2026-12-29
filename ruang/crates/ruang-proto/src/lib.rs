@@ -26,6 +26,12 @@ pub enum ClientMessage {
         id: u64,
         request: Request,
     },
+    /// Ends the daemon and all it runs, or with `if_idle` only when nothing
+    /// runs. Answered as request 0. Like the messages above it keeps its
+    /// place, so that any version can stop any other.
+    Stop {
+        if_idle: bool,
+    },
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -161,8 +167,6 @@ pub enum Request {
         session: SessionId,
         force: bool,
     },
-
-    Shutdown,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]

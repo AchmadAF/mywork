@@ -154,9 +154,18 @@ pub fn start_detached(program: &Path, args: &[&str]) -> io::Result<()> {
 
 /// Sends the daemon on this device one request.
 pub fn request(request: Request) -> io::Result<Response> {
+    exchange(&ClientMessage::Request { id: 0, request })
+}
+
+/// Stops the daemon on this device, whichever version it is.
+pub fn stop(if_idle: bool) -> io::Result<()> {
+    exchange(&ClientMessage::Stop { if_idle }).map(|_| ())
+}
+
+fn exchange(message: &ClientMessage) -> io::Result<Response> {
     let mut stream = connect()?;
     write_message(&mut stream, &ClientMessage::Hello { version: PROTOCOL_VERSION })?;
-    write_message(&mut stream, &ClientMessage::Request { id: 0, request })?;
+    write_message(&mut stream, message)?;
     loop {
         match read_message(&mut stream)? {
             Some(ServerMessage::Response { id: 0, result }) => {

@@ -4,7 +4,7 @@ use std::{
     env,
     io::BufReader,
     sync::{
-        Arc,
+        Arc, Mutex,
         atomic::{AtomicU64, Ordering},
     },
     thread,
@@ -18,7 +18,7 @@ use ruang_proto::{
 };
 
 use crate::{
-    VERSION, agents, files, git,
+    agents, files, git,
     session::{Client, Sessions},
     watch::Watch,
 };
@@ -54,7 +54,7 @@ fn host_info() -> HostInfo {
         std::fs::read_to_string("/etc/hostname").ok()
     };
     HostInfo {
-        daemon: VERSION.to_owned(),
+        daemon: crate::version(),
         os: env::consts::OS.to_owned(),
         hostname: hostname.unwrap_or_default().trim().to_owned(),
         home: ruang_ipc::home_dir().unwrap_or_default().to_string_lossy().into_owned(),
@@ -69,15 +69,30 @@ fn client(id: u64, stream: Stream, sessions: &Arc<Sessions>) -> Result<()> {
     };
     let hello = ServerMessage::Hello { version: PROTOCOL_VERSION, host: host_info() };
     write_message(&mut &*stream, &hello)?;
+    // One writer at a time, as a message must not end up inside another.
+    let writing = Arc::new(Mutex::new(()));
+    let write = {
+        let (stream, writing) = (stream.clone(), writing);
+        move |message: &ServerMessage| {
+            let _writing = writing.lock().unwrap();
+            write_message(&mut &*stream, message)
+        }
+    };
     if version != PROTOCOL_VERSION {
+        // Only the messages that never change can be read from it.
+        while let Ok(Some(message)) = read_message(&mut reader) {
+            if let ClientMessage::Stop { if_idle } = message {
+                stop(sessions, if_idle, &write);
+            }
+        }
         return Ok(());
     }
 
     let (client, queue) = Client::new(id);
-    let output = stream.clone();
+    let output = write.clone();
     thread::spawn(move || {
         while let Some(message) = queue.next() {
-            if write_message(&mut &*output, &message).is_err() {
+            if output(&message).is_err() {
                 return;
             }
         }
@@ -88,7 +103,14 @@ fn client(id: u64, stream: Stream, sessions: &Arc<Sessions>) -> Result<()> {
         Watch::new(move |paths| report.send(ServerMessage::Event(Event::FilesChanged { paths })));
 
     while let Some(message) = read_message(&mut reader)? {
-        let ClientMessage::Request { id, request } = message else { continue };
+        let (id, request) = match message {
+            ClientMessage::Request { id, request } => (id, request),
+            ClientMessage::Stop { if_idle } => {
+                stop(sessions, if_idle, &write);
+                continue;
+            }
+            ClientMessage::Hello { .. } => continue,
+        };
         let respond = |client: &Client, result: Result<Response>| {
             let result = result.map_err(|error| format!("{error:#}"));
             client.send(ServerMessage::Response { id, result });
@@ -97,13 +119,6 @@ fn client(id: u64, stream: Stream, sessions: &Arc<Sessions>) -> Result<()> {
             Request::Watch { paths } => {
                 watch.set(paths);
                 respond(&client, Ok(Response::Done));
-            }
-            Request::Shutdown => {
-                sessions.stop_all();
-                // Written here, as the process ends before the queue would be.
-                let done = ServerMessage::Response { id, result: Ok(Response::Done) };
-                let _ = write_message(&mut &*stream, &done);
-                std::process::exit(0);
             }
             // In order and at once, as typing is.
             request if is_quick(&request) => {
@@ -118,6 +133,18 @@ fn client(id: u64, stream: Stream, sessions: &Arc<Sessions>) -> Result<()> {
         }
     }
     Ok(())
+}
+
+/// Ends this process, unless it should only when idle and is not.
+fn stop(sessions: &Sessions, if_idle: bool, write: impl Fn(&ServerMessage) -> std::io::Result<()>) {
+    if if_idle && sessions.list().iter().any(|session| session.status.is_running()) {
+        let result = Err("sessions are still running".to_owned());
+        let _ = write(&ServerMessage::Response { id: 0, result });
+        return;
+    }
+    sessions.stop_all();
+    let _ = write(&ServerMessage::Response { id: 0, result: Ok(Response::Done) });
+    std::process::exit(0);
 }
 
 fn is_quick(request: &Request) -> bool {
@@ -183,7 +210,7 @@ fn handle(request: Request, client: &Client, sessions: &Arc<Sessions>) -> Result
         Request::DiscardSession { session, force } => done(sessions.discard(session, force)),
         Request::KeepSession { session, force } => done(sessions.keep(session, force)),
 
-        // Handled by the caller, which has what they need.
-        Request::Watch { .. } | Request::Shutdown => Ok(Response::Done),
+        // Handled by the caller, which has the watcher.
+        Request::Watch { .. } => Ok(Response::Done),
     }
 }

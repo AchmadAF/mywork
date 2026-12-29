@@ -10,4 +10,11 @@ pub mod session;
 pub mod transcript;
 pub mod watch;
 
-pub const VERSION: &str = env!("CARGO_PKG_VERSION");
+/// The version with the build it is from, which the app compares with the
+/// daemon it brings along.
+pub fn version() -> String {
+    match option_env!("RUANG_BUILD") {
+        Some(build) => format!("{}+{build}", env!("CARGO_PKG_VERSION")),
+        None => env!("CARGO_PKG_VERSION").to_owned(),
+    }
+}

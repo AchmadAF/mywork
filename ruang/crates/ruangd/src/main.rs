@@ -23,7 +23,7 @@ fn main() -> ExitCode {
         Some("serve") => ruangd::server::serve(),
         Some("bridge") => bridge(),
         Some("status") => status(),
-        Some("stop") => ruang_ipc::request(Request::Shutdown).map(|_| ()).map_err(Into::into),
+        Some("stop") => ruang_ipc::stop(false).map_err(Into::into),
         Some("keepalive") => keepalive(),
         Some("install-service") => ruangd::service::install(),
         // An agent must never be held up or stopped by a failing report.
@@ -32,7 +32,7 @@ fn main() -> ExitCode {
             Ok(())
         }
         Some("--version") => {
-            println!("ruangd {}", ruangd::VERSION);
+            println!("ruangd {}", ruangd::version());
             Ok(())
         }
         _ => {
