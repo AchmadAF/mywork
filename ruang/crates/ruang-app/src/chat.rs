@@ -429,6 +429,9 @@ impl Render for ChatView {
 
 #[cfg(test)]
 mod tests {
+    // GPUI has a `test` of its own.
+    use core::prelude::v1::test;
+
     use super::*;
 
     #[test]

@@ -17,14 +17,12 @@ ruang-term = { path = "crates/ruang-term" }
 
 alacritty_terminal = "0.26"
 anyhow = "1"
-base64 = "0.22"
 futures = "0.3"
 futures-channel = "0.3"
 gpui-kit = { version = "1.2", features = ["tree-sitter-languages"] }
 gpui-webview = "1.2"
 interprocess = "2.4"
 libc = "0.2"
-log = "0.4"
 notify = "9"
 portable-pty = "0.9"
 postcard = { version = "1.2", default-features = false, features = ["use-std"] }

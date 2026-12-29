@@ -493,6 +493,9 @@ impl Render for Browser {
 
 #[cfg(test)]
 mod tests {
+    // GPUI has a `test` of its own.
+    use core::prelude::v1::test;
+
     use super::address;
 
     #[test]

@@ -282,11 +282,12 @@ impl TerminalView {
         window.focus(&self.focus, cx);
         let (column, row, side) = self.cell_at(event.position);
         let point = self.grid_point(column, row);
-        if event.button == MouseButton::Left && event.modifiers.control {
-            if let Some(link) = link::at(&self.emulator.term, point) {
-                self.open(&link.text, cx);
-                return;
-            }
+        if event.button == MouseButton::Left
+            && event.modifiers.control
+            && let Some(link) = link::at(&self.emulator.term, point)
+        {
+            self.open(&link.text, cx);
+            return;
         }
         let button = match event.button {
             MouseButton::Left => 0,
@@ -367,7 +368,7 @@ impl TerminalView {
         }
     }
 
-    fn on_scroll(&mut self, event: &ScrollWheelEvent, _: &mut Window, cx: &mut Context<Self>) {
+    fn on_scroll(&mut self, event: &ScrollEvent, _: &mut Window, cx: &mut Context<Self>) {
         self.scrolled += event.delta.pixel_delta(self.cell.height).y / self.cell.height;
         let lines = self.scrolled.trunc();
         self.scrolled -= lines;
@@ -801,7 +802,7 @@ impl Render for TerminalView {
             .on_mouse_up(MouseButton::Middle, cx.listener(Self::on_mouse_up))
             .on_mouse_up(MouseButton::Right, cx.listener(Self::on_mouse_up))
             .on_mouse_up_out(MouseButton::Left, cx.listener(Self::on_mouse_up))
-            .on_scroll_wheel(cx.listener(Self::on_scroll))
+            .on_scroll(cx.listener(Self::on_scroll))
             .on_drop(cx.listener(|this, paths: &ExternalPaths, _, cx| {
                 let paths: Vec<String> =
                     paths.paths().iter().map(|path| format!("\"{}\"", path.display())).collect();

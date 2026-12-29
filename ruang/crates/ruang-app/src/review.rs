@@ -93,16 +93,18 @@ impl ReviewView {
     ) -> Self {
         let events = cx.subscribe(&hosts, |this, _, event, cx| match event {
             // An agent that finished a turn has probably changed something.
-            HostsEvent::Session { host, info, before } if *host == this.host => {
-                if this.target == Target::Session(info.id) && *before != Some(info.status) {
-                    let stopped = !matches!(info.status, SessionStatus::Working);
-                    if this.visible && stopped {
-                        this.refresh(cx);
-                    } else if stopped {
-                        this.loaded = false;
-                    }
-                    cx.notify();
+            HostsEvent::Session { host, info, before }
+                if *host == this.host
+                    && this.target == Target::Session(info.id)
+                    && *before != Some(info.status) =>
+            {
+                let stopped = !matches!(info.status, SessionStatus::Working);
+                if this.visible && stopped {
+                    this.refresh(cx);
+                } else if stopped {
+                    this.loaded = false;
                 }
+                cx.notify();
             }
             _ => {}
         });
@@ -330,13 +332,16 @@ fn end_of(range: &DiffLineRange) -> DiffLinePosition {
     DiffLinePosition::new(range.path().clone(), range.end_side(), line)
 }
 
+/// Takes what a function asks of the workspace.
+pub type WishDone = Rc<dyn Fn(Wish, &mut App)>;
+
 /// Asks before a session is thrown away, and again when work would be lost.
 pub fn discard(
     hosts: &Entity<Hosts>,
     host: HostKey,
     session: SessionId,
     title: &str,
-    wish: Rc<dyn Fn(Wish, &mut App)>,
+    wish: WishDone,
     cx: &mut App,
 ) {
     let hosts = hosts.clone();
@@ -569,6 +574,9 @@ impl Render for ReviewView {
 
 #[cfg(test)]
 mod tests {
+    // GPUI has a `test` of its own.
+    use core::prelude::v1::test;
+
     use super::*;
 
     #[test]

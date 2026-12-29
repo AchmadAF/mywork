@@ -28,7 +28,7 @@ pub fn prompt(
     let input = cx.new(|cx| InputState::new(window, cx).default_value(value));
     // Enter reaches both the text field and the dialog.
     let used = Rc::new(Cell::new(false));
-    let finish: Rc<dyn Fn(&mut Window, &mut App)> = Rc::new({
+    let finish: ConfirmDone = Rc::new({
         let input = input.clone();
         move |window, cx| {
             if !used.replace(true) {
