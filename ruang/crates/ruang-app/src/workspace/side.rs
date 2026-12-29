@@ -456,9 +456,16 @@ impl Workspace {
                     .px_2()
                     .gap_2()
                     .text_sm()
-                    .font_weight(FontWeight::MEDIUM)
                     .child(status::dot(status::host_color(&state, cx)))
-                    .child(div().flex_1().min_w_0().truncate().child(spec.label()))
+                    .child(
+                        div()
+                            .flex_1()
+                            .min_w_0()
+                            .truncate()
+                            // Not on the row, as its menu would take it over.
+                            .font_weight(FontWeight::MEDIUM)
+                            .child(spec.label()),
+                    )
                     .child(
                         Button::new(SharedString::from(format!("add-project-{key}")))
                             .ghost()
