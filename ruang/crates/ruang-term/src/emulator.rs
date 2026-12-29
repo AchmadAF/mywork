@@ -115,6 +115,11 @@ impl Emulator {
         expired
     }
 
+    /// When output held back for a synchronized update is to be shown anyway.
+    pub fn sync_deadline(&self) -> Option<std::time::Instant> {
+        self.parser.sync_timeout().sync_timeout()
+    }
+
     pub fn resize(&mut self, cols: u16, rows: u16) {
         let size = Self::size_of(cols, rows);
         if (size.cols, size.rows) != (self.cols(), self.rows()) {

@@ -18,7 +18,10 @@ ruang-term = { path = "crates/ruang-term" }
 alacritty_terminal = "0.26"
 anyhow = "1"
 base64 = "0.22"
+futures = "0.3"
 futures-channel = "0.3"
+gpui-kit = { version = "1.2", features = ["tree-sitter-languages"] }
+gpui-webview = "1.2"
 interprocess = "2.4"
 libc = "0.2"
 log = "0.4"
@@ -29,6 +32,7 @@ serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 tempfile = "3"
 trash = "5.4"
+wry = { version = "0.57.3", features = ["devtools"] }
 
 [workspace.lints.rust]
 unsafe_op_in_unsafe_fn = "warn"
