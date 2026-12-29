@@ -41,4 +41,5 @@ jobs:
       - name: Lint
         run: cargo clippy --workspace --all-targets --locked -- --deny warnings
       - name: Test
+        if: "!cancelled()"
         run: cargo test --workspace --locked --no-fail-fast

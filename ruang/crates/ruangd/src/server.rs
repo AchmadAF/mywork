@@ -111,7 +111,7 @@ fn client(id: u64, stream: Stream, sessions: &Arc<Sessions>) -> Result<()> {
             }
             ClientMessage::Hello { .. } => continue,
         };
-        let respond = |client: &Client, result: Result<Response>| {
+        let respond = move |client: &Client, result: Result<Response>| {
             let result = result.map_err(|error| format!("{error:#}"));
             client.send(ServerMessage::Response { id, result });
         };

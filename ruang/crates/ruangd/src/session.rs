@@ -688,7 +688,7 @@ impl Sessions {
 
     pub fn send_prompt(&self, id: SessionId, text: &str) -> Result<()> {
         let session = self.get(id)?;
-        let mut state = session.lock();
+        let state = session.lock();
         if state.program.is_none() {
             bail!("the session is not running");
         }

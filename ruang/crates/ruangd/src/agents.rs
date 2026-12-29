@@ -1,11 +1,6 @@
 //! The coding agents this host can run, and how each is started.
 
-use std::{
-    collections::HashSet,
-    env, fs,
-    path::Path,
-    process::{Command, Stdio},
-};
+use std::{collections::HashSet, env, fs, path::Path};
 
 use anyhow::{Context, Result, bail};
 use ruang_proto::{AgentInfo, PermissionMode};
@@ -199,6 +194,8 @@ pub fn list(state_dir: &Path) -> Result<Vec<AgentInfo>> {
 /// managers and `~/.local/bin` are often only on its path.
 #[cfg(unix)]
 fn installed(agents: &[Agent]) -> HashSet<String> {
+    use std::process::{Command, Stdio};
+
     const MARK: &str = "ruang-has:";
     let script =
         format!(r#"for a in "$@"; do command -v -- "$a" >/dev/null && echo "{MARK}$a"; done"#);

@@ -15,7 +15,7 @@ use ruang_proto::{
     ClientMessage, PROTOCOL_VERSION, Request, Response, ServerMessage, read_message, write_message,
 };
 
-pub use interprocess::local_socket::{Listener, Stream, traits::Listener as ListenerExt};
+pub use interprocess::local_socket::{Listener, Stream, traits::ListenerExt};
 
 /// Overrides the state folder, which also gives a daemon of its own.
 pub const HOME_VARIABLE: &str = "RUANG_HOME";
