@@ -123,7 +123,7 @@ impl Workspace {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) -> Self {
-        let hosts = cx.new(|_| Hosts::new(assets));
+        let hosts = cx.new(|_| Hosts::new(assets, config.tunnels.clone()));
         let explorer = cx.new(|cx| Explorer::new(hosts.clone(), cx));
         let data = config_path.with_file_name("webview");
         let browser = cx.new(|cx| {
@@ -223,6 +223,8 @@ impl Workspace {
         let (urls, active) = self.browser.read(cx).saved();
         self.config.browser_tabs = urls;
         self.config.active_browser_tab = active;
+        let browser = self.browser.read(cx);
+        self.config.tunnels = self.hosts.read(cx).tunnels(|port| browser.uses_port(port));
         if let Err(error) = self.config.save(&self.config_path) {
             eprintln!("ruang: could not save the settings: {error}");
         }
@@ -618,6 +620,7 @@ impl Workspace {
             HostsEvent::Connected(host) => {
                 self.forget_gone(host, window, cx);
                 self.sync(window, cx);
+                self.reopen_ports(host, cx);
             }
             HostsEvent::Disconnected(_) => cx.notify(),
             HostsEvent::Session { host, before, info } => {
@@ -640,6 +643,23 @@ impl Workspace {
             }
             HostsEvent::Output { .. } | HostsEvent::Files { .. } => {}
         }
+    }
+
+    /// Brings back the pages of a host that was away.
+    fn reopen_ports(&self, host: &HostKey, cx: &mut Context<Self>) {
+        let browser = self.browser.read(cx);
+        let needed = self.hosts.read(cx).tunnels(|port| browser.uses_port(port));
+        let opened = self.hosts.read(cx).reopen(host, needed, cx);
+        cx.spawn(async move |this, cx| {
+            let opened = opened.await;
+            let _ = this.update(cx, |this, cx| {
+                if !opened.is_empty() {
+                    this.browser.update(cx, |browser, cx| browser.ports_opened(&opened, cx));
+                    this.save_soon(cx);
+                }
+            });
+        })
+        .detach();
     }
 
     /// Closes the tabs of sessions a host no longer has.

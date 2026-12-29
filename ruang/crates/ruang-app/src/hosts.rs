@@ -14,6 +14,8 @@ use ruang_proto::{
     AgentInfo, Event, HostInfo, Request, Response, SessionId, SessionInfo, SessionStatus,
 };
 
+use crate::config::Tunnel;
+
 /// Names a host in the app and in its settings, such as `wsl:Ubuntu`.
 pub type HostKey = SharedString;
 
@@ -101,17 +103,26 @@ pub enum HostsEvent {
     },
 }
 
+/// Keeps one entry for each port of a host.
+fn remember(tunnels: &mut Vec<Tunnel>, tunnel: Tunnel) {
+    tunnels.retain(|known| known.host != tunnel.host || known.port != tunnel.port);
+    tunnels.push(tunnel);
+}
+
 pub struct Hosts {
     pub list: Vec<HostState>,
     assets: PathBuf,
     forwards: Arc<Mutex<Forwards>>,
+    /// The ports opened, apart from `forwards` as that is held while one opens.
+    tunnels: Arc<Mutex<Vec<Tunnel>>>,
 }
 
 impl EventEmitter<HostsEvent> for Hosts {}
 
 impl Hosts {
-    pub fn new(assets: PathBuf) -> Self {
-        Self { list: Vec::new(), assets, forwards: Arc::default() }
+    pub fn new(assets: PathBuf, tunnels: Vec<Tunnel>) -> Self {
+        let tunnels = Arc::new(Mutex::new(tunnels));
+        Self { list: Vec::new(), assets, forwards: Arc::default(), tunnels }
     }
 
     pub fn add(&mut self, spec: HostSpec, cx: &mut Context<Self>) -> HostKey {
@@ -236,11 +247,41 @@ impl Hosts {
             Some(HostSpec::Ssh { target }) if local_port(&url).is_some() => target.clone(),
             _ => return Task::ready(Ok(url)),
         };
-        let forwards = self.forwards.clone();
+        let (forwards, tunnels) = (self.forwards.clone(), self.tunnels.clone());
+        let host = key.to_owned();
         cx.background_spawn(async move {
             let Some((scheme, port, path)) = local_port(&url) else { return Ok(url) };
             let local = forwards.lock().unwrap().open(&target, port)?;
+            remember(&mut tunnels.lock().unwrap(), Tunnel { host, port, local });
             Ok(format!("{scheme}://localhost:{local}{path}"))
+        })
+    }
+
+    /// The ports opened that `used` says are still needed here.
+    pub fn tunnels(&self, used: impl Fn(u16) -> bool) -> Vec<Tunnel> {
+        self.tunnels.lock().unwrap().iter().filter(|tunnel| used(tunnel.local)).cloned().collect()
+    }
+
+    /// Opens ports of a host again, once it is back. Gives the ports they had
+    /// here and the ones they have now.
+    pub fn reopen(&self, key: &str, needed: Vec<Tunnel>, cx: &App) -> Task<Vec<(u16, u16)>> {
+        let Some(HostSpec::Ssh { target }) = self.get(key).map(|host| host.spec.clone()) else {
+            return Task::ready(Vec::new());
+        };
+        let (forwards, tunnels) = (self.forwards.clone(), self.tunnels.clone());
+        let host = key.to_owned();
+        cx.background_spawn(async move {
+            let mut opened = Vec::new();
+            for Tunnel { port, local: before, .. } in needed.into_iter().filter(|t| t.host == host)
+            {
+                let mut forwards = forwards.lock().unwrap();
+                if let Ok(local) = forwards.reopen(&target, port, before) {
+                    let tunnel = Tunnel { host: host.clone(), port, local };
+                    remember(&mut tunnels.lock().unwrap(), tunnel);
+                    opened.push((before, local));
+                }
+            }
+            opened
         })
     }
 

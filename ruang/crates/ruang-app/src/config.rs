@@ -31,6 +31,14 @@ pub struct SavedWindow {
     pub maximized: bool,
 }
 
+/// A port of an SSH host, and the one that stands for it here.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct Tunnel {
+    pub host: String,
+    pub port: u16,
+    pub local: u16,
+}
+
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct Config {
@@ -41,6 +49,8 @@ pub struct Config {
     pub active_tab: usize,
     pub browser_tabs: Vec<String>,
     pub active_browser_tab: usize,
+    /// The ports those tabs need open.
+    pub tunnels: Vec<Tunnel>,
 
     pub window: Option<SavedWindow>,
     pub show_side: bool,
@@ -69,6 +79,7 @@ impl Default for Config {
             active_tab: 0,
             browser_tabs: Vec::new(),
             active_browser_tab: 0,
+            tunnels: Vec::new(),
             window: None,
             show_side: true,
             show_terminal: true,

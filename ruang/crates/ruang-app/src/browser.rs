@@ -21,6 +21,7 @@ use gpui_kit::{
     *,
 };
 use gpui_webview::WebView;
+use ruang_client::local_port;
 use wry::{NewWindowResponse, PageLoadEvent, WebContext, WebViewBuilder};
 
 use crate::hosts::Wish;
@@ -175,6 +176,24 @@ impl Browser {
         }
         self.sync(window, cx);
         cx.emit(Wish::Changed);
+    }
+
+    /// Whether a tab is at a port of this device.
+    pub fn uses_port(&self, port: u16) -> bool {
+        self.pages.iter().any(|page| port_of(&page.url) == Some(port))
+    }
+
+    /// Loads the tabs at ports that are open again, which may have changed.
+    pub fn ports_opened(&mut self, ports: &[(u16, u16)], cx: &mut Context<Self>) {
+        for page in &mut self.pages {
+            let Some((scheme, port, path)) = local_port(&page.url) else { continue };
+            let Some((_, now)) = ports.iter().find(|(before, _)| *before == port) else { continue };
+            page.url = format!("{scheme}://localhost:{now}{path}");
+            if let Some(view) = &page.view {
+                view.update(cx, |view, _| view.load_url(&page.url));
+            }
+        }
+        cx.notify();
     }
 
     pub fn set_shown(&mut self, shown: bool, window: &mut Window, cx: &mut Context<Self>) {
@@ -371,6 +390,10 @@ impl Browser {
     fn view(&self) -> Option<Entity<WebView>> {
         self.pages.get(self.active)?.view.clone()
     }
+}
+
+fn port_of(url: &str) -> Option<u16> {
+    local_port(url).map(|(_, port, _)| port)
 }
 
 fn title_of(url: &str) -> SharedString {
