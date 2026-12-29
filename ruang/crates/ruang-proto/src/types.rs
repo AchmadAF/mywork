@@ -132,6 +132,15 @@ pub struct DirEntry {
     pub is_dir: bool,
 }
 
+/// A folder that is a repository or holds a project of some language.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct FoundProject {
+    pub path: String,
+    pub branch: Option<String>,
+    /// When it was last worked on, in seconds since 1970.
+    pub used: u64,
+}
+
 /// Tells whether a file changed since it was read.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 pub struct FileStamp {

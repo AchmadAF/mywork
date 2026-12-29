@@ -6,13 +6,46 @@ use std::{
 };
 
 use ruang_client::HostSpec;
+use ruang_proto::FoundProject;
 use serde::{Deserialize, Serialize};
+
+use crate::glass::Backdrop;
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct Project {
     /// The key of the host it is on.
     pub host: String,
     pub path: String,
+}
+
+/// A project that the daemon of a host found by itself.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct Found {
+    pub host: String,
+    #[serde(flatten)]
+    pub project: FoundProject,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Layout {
+    /// Work, terminals and the browser beside each other.
+    #[default]
+    Split,
+    /// Each of them a tab that fills the window.
+    Tabs,
+}
+
+/// What is in front: of everything in tabs, and of the middle otherwise.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Front {
+    Home,
+    /// The files, agents and reviews that are open.
+    #[default]
+    Work,
+    Terminal,
+    Browser,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -43,7 +76,11 @@ pub struct Tunnel {
 #[serde(default)]
 pub struct Config {
     pub hosts: Vec<HostSpec>,
+    /// The projects that were added or pinned, which come first.
     pub projects: Vec<Project>,
+    /// The projects found, to have them at once next time.
+    pub found: Vec<Found>,
+    pub hidden: Vec<Project>,
     pub active_project: Option<Project>,
     pub tabs: Vec<SavedTab>,
     pub active_tab: usize,
@@ -53,7 +90,11 @@ pub struct Config {
     pub tunnels: Vec<Tunnel>,
 
     pub window: Option<SavedWindow>,
+    pub layout: Layout,
+    pub front: Front,
     pub show_side: bool,
+    /// The same while everything is a tab.
+    pub show_side_in_tabs: bool,
     pub show_terminal: bool,
     pub show_browser: bool,
     pub side_width: f32,
@@ -62,6 +103,7 @@ pub struct Config {
     pub explorer_height: f32,
 
     pub dark: bool,
+    pub backdrop: Backdrop,
     pub font_size: f32,
     /// How many agents may work on this laptop, WSL included, at once.
     pub max_local_agents: usize,
@@ -74,6 +116,8 @@ impl Default for Config {
         Self {
             hosts: vec![HostSpec::Local],
             projects: Vec::new(),
+            found: Vec::new(),
+            hidden: Vec::new(),
             active_project: None,
             tabs: Vec::new(),
             active_tab: 0,
@@ -81,7 +125,10 @@ impl Default for Config {
             active_browser_tab: 0,
             tunnels: Vec::new(),
             window: None,
+            layout: Layout::default(),
+            front: Front::default(),
             show_side: true,
+            show_side_in_tabs: false,
             show_terminal: true,
             show_browser: false,
             side_width: 260.,
@@ -89,6 +136,7 @@ impl Default for Config {
             browser_width: 520.,
             explorer_height: 420.,
             dark: true,
+            backdrop: Backdrop::default(),
             font_size: 13.,
             max_local_agents: 2,
             search: "https://www.google.com/search?q=".to_owned(),
@@ -128,6 +176,11 @@ mod tests {
     fn keeps_everything_and_fills_in_what_is_missing() {
         let config = Config {
             hosts: vec![HostSpec::Local, HostSpec::Wsl { distribution: "ubuntu".into() }],
+            found: vec![Found {
+                host: "local".into(),
+                project: FoundProject { path: "D:\\app".into(), branch: None, used: 7 },
+            }],
+            layout: Layout::Tabs,
             tabs: vec![SavedTab::Agent { host: "local".into(), session: 3 }],
             ..Config::default()
         };

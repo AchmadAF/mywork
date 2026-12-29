@@ -180,6 +180,13 @@ impl Hosts {
         self.get(key).is_some_and(|host| host.info().is_some())
     }
 
+    /// Whether the host's daemon is the one that came with this app.
+    pub fn is_current(&self, key: &str) -> bool {
+        self.get(key).is_some_and(|host| {
+            matches!(host.status, HostStatus::Connected { outdated: false, .. })
+        })
+    }
+
     pub fn reconnect(&self, key: &str) {
         if let Some(host) = self.get(key) {
             host.host.reconnect();

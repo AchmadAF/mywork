@@ -14,7 +14,6 @@ use gpui_kit::{
         button::{Button, ButtonVariants as _},
         h_flex,
         input::{Input, InputEvent, InputState},
-        tab::{Tab, TabBar},
         v_flex,
     },
     prelude::FluentBuilder as _,
@@ -24,7 +23,10 @@ use gpui_webview::WebView;
 use ruang_client::local_port;
 use wry::{NewWindowResponse, PageLoadEvent, WebContext, WebViewBuilder};
 
-use crate::hosts::Wish;
+use crate::{
+    hosts::Wish,
+    pill::{Pill, act, strip},
+};
 
 const SLEEP_AFTER: Duration = Duration::from_secs(5 * 60);
 
@@ -47,6 +49,7 @@ struct Page {
 pub struct Browser {
     pages: Vec<Page>,
     active: usize,
+    scroll: ScrollHandle,
     next: usize,
     address: Entity<InputState>,
     /// The panel is open.
@@ -130,6 +133,7 @@ impl Browser {
         let mut this = Self {
             pages: Vec::new(),
             active: 0,
+            scroll: ScrollHandle::new(),
             next: 0,
             address,
             shown: false,
@@ -407,33 +411,31 @@ impl Render for Browser {
         let view = self.view();
         let theme = cx.theme();
         let url = self.pages.get(self.active).map(|page| page.url.clone());
-        let tabs = TabBar::new("pages")
-            .selected_index(self.active)
-            .on_click(cx.listener(|this, index: &usize, window, cx| {
-                this.active = *index;
-                this.sync(window, cx);
-                cx.emit(Wish::Changed);
-            }))
-            .children(self.pages.iter().enumerate().map(|(index, page)| {
-                let title: String = page.title.chars().take(24).collect();
-                Tab::new()
-                    .label(title)
-                    .when(page.view.is_none() && index != self.active, |tab| tab.opacity(0.6))
-                    .suffix(
-                        Button::new(("close-page", page.id))
-                            .ghost()
-                            .xsmall()
-                            .icon(IconName::Close)
-                            .on_click(cx.listener(move |this, _, window, cx| {
-                                cx.stop_propagation();
-                                this.close(index, window, cx);
-                            })),
-                    )
-            }))
-            .suffix(
+        let pills = self
+            .pages
+            .iter()
+            .enumerate()
+            .map(|(index, page)| {
+                let active = index == self.active;
+                let click = act(cx, move |this: &mut Self, window, cx| {
+                    this.active = index;
+                    this.sync(window, cx);
+                    cx.emit(Wish::Changed);
+                });
+                let close = act(cx, move |this: &mut Self, window, cx| {
+                    this.close(index, window, cx);
+                });
+                Pill::new(format!("page-{}", page.id), page.title.clone(), click)
+                    .active(active)
+                    .dim(page.view.is_none() && !active)
+                    .on_close("Tutup", close)
+            })
+            .collect();
+        let tabs =
+            h_flex().flex_none().p_1().gap_1().child(strip("pages", &self.scroll, pills)).child(
                 Button::new("new-page")
                     .ghost()
-                    .xsmall()
+                    .small()
                     .icon(IconName::Plus)
                     .tooltip("Tab baru")
                     .on_click(cx.listener(|this, _, window, cx| {
@@ -505,12 +507,7 @@ impl Render for Browser {
                 })
                 .into_any_element(),
         };
-        v_flex()
-            .size_full()
-            .bg(theme.background)
-            .child(tabs)
-            .child(bar)
-            .child(div().flex_1().min_h_0().child(content))
+        v_flex().size_full().child(tabs).child(bar).child(div().flex_1().min_h_0().child(content))
     }
 }
 

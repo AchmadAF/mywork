@@ -9,23 +9,27 @@ use gpui_kit::{
         h_flex,
         menu::{ContextMenuExt as _, DropdownMenu as _, PopupMenu, PopupMenuItem},
         notification::Notification,
+        tooltip::Tooltip,
         v_flex,
     },
     prelude::FluentBuilder as _,
     *,
 };
 use ruang_client::{HostSpec, REMOTE_RUANGD};
-use ruang_proto::{Request, SessionId, SessionInfo};
+use ruang_proto::{Request, Response, SessionId, SessionInfo};
 
 use super::{Workspace, ssh_host};
 use crate::{
-    config::Project,
+    config::{Found, Project},
     dialogs,
     hosts::{HostKey, Wish},
     paths, review, status,
 };
 
-type Act = Rc<dyn Fn(&mut Workspace, &mut Window, &mut Context<Workspace>)>;
+/// How many of the projects found are listed at first.
+const SHORT: usize = 8;
+
+type MenuAct = Rc<dyn Fn(&mut Workspace, &mut Window, &mut Context<Workspace>)>;
 
 /// A menu item that does something to the workspace.
 fn item(
@@ -33,7 +37,7 @@ fn item(
     label: impl Into<SharedString>,
     act: impl Fn(&mut Workspace, &mut Window, &mut Context<Workspace>) + 'static,
 ) -> PopupMenuItem {
-    let (this, act): (_, Act) = (this.clone(), Rc::new(act));
+    let (this, act): (_, MenuAct) = (this.clone(), Rc::new(act));
     PopupMenuItem::new(label).on_click(move |_, window, cx| {
         let (this, act) = (this.clone(), act.clone());
         // After the menu is closed, so that a dialog keeps the focus.
@@ -43,8 +47,73 @@ fn item(
     })
 }
 
+/// A project in the list, with the branch it was last seen on.
+pub(super) struct Listed {
+    pub project: Project,
+    pub branch: Option<String>,
+    /// When it was last worked on, or 0 when only the user knows of it.
+    pub used: u64,
+    pub pinned: bool,
+}
+
 impl Workspace {
-    fn add_host(&mut self, spec: HostSpec, cx: &mut Context<Self>) {
+    /// Has a host look for its projects.
+    pub(super) fn find_projects(&mut self, host: &HostKey, cx: &mut Context<Self>) {
+        // An older daemon doesn't know how.
+        if !self.hosts.read(cx).is_current(host) || !self.scanning.insert(host.clone()) {
+            return;
+        }
+        self.scanned.insert(host.clone());
+        let answer = self.hosts.read(cx).request(host, Request::FindProjects);
+        let host = host.clone();
+        cx.spawn(async move |this, cx| {
+            let answer = answer.await;
+            let _ = this.update(cx, |this, cx| {
+                this.scanning.remove(&host);
+                if let Ok(Response::Projects(found)) = answer {
+                    this.config.found.retain(|found| found.host != host.as_ref());
+                    let found =
+                        found.into_iter().map(|project| Found { host: host.to_string(), project });
+                    this.config.found.extend(found);
+                    this.save_soon(cx);
+                }
+                cx.notify();
+            });
+        })
+        .detach();
+        cx.notify();
+    }
+
+    /// The projects of a host: those pinned first, then those found.
+    pub(super) fn projects_on(&self, host: &str) -> Vec<Listed> {
+        let config = &self.config;
+        let is = |project: &Project, path: &str| {
+            project.host == host && paths::same(&project.path, path)
+        };
+        let found = || config.found.iter().filter(|found| found.host == host);
+        let pinned = config.projects.iter().filter(|project| project.host == host).map(|project| {
+            let known = found().find(|found| paths::same(&found.project.path, &project.path));
+            Listed {
+                project: project.clone(),
+                branch: known.and_then(|found| found.project.branch.clone()),
+                used: known.map_or(0, |found| found.project.used),
+                pinned: true,
+            }
+        });
+        let others = found()
+            .map(|found| &found.project)
+            .filter(|found| !config.projects.iter().any(|project| is(project, &found.path)))
+            .filter(|found| !config.hidden.iter().any(|project| is(project, &found.path)))
+            .map(|found| Listed {
+                project: Project { host: host.to_owned(), path: found.path.clone() },
+                branch: found.branch.clone(),
+                used: found.used,
+                pinned: false,
+            });
+        pinned.chain(others).collect()
+    }
+
+    pub(super) fn add_host(&mut self, spec: HostSpec, cx: &mut Context<Self>) {
         self.hosts.update(cx, |hosts, cx| hosts.add(spec, cx));
         self.save_soon(cx);
         cx.notify();
@@ -127,6 +196,8 @@ impl Workspace {
 
     fn remove_host(&mut self, host: &HostKey, window: &mut Window, cx: &mut Context<Self>) {
         self.config.projects.retain(|project| project.host != host.as_ref());
+        self.config.found.retain(|found| found.host != host.as_ref());
+        self.scanned.remove(host);
         if self.config.active_project.as_ref().is_some_and(|at| at.host == host.as_ref()) {
             self.show_project(None, cx);
         }
@@ -248,6 +319,7 @@ impl Workspace {
             .item(act("Tambah proyek…", |this, host, window, cx| {
                 this.ask_project(host, window, cx);
             }))
+            .item(act("Cari proyek lagi", |this, host, _, cx| this.find_projects(&host, cx)))
             .item(act("Terminal baru", |this, host, window, cx| {
                 let folder = this.hosts.read(cx).get(&host).map(|host| host.home());
                 this.new_terminal(host, folder.unwrap_or_default(), window, cx);
@@ -280,11 +352,29 @@ impl Workspace {
         }))
     }
 
-    fn project_menu(this: &WeakEntity<Self>, menu: PopupMenu, project: &Project) -> PopupMenu {
+    pub(super) fn project_menu(
+        this: &WeakEntity<Self>,
+        menu: PopupMenu,
+        project: &Project,
+        pinned: bool,
+    ) -> PopupMenu {
         let act = |label: &'static str,
                    act: fn(&mut Self, Project, &mut Window, &mut Context<Self>)| {
             let project = project.clone();
             item(this, label, move |this, window, cx| act(this, project.clone(), window, cx))
+        };
+        let pin = if pinned {
+            act("Lepas sematan", |this, project, _, cx| {
+                this.config.projects.retain(|known| *known != project);
+                this.save_soon(cx);
+                cx.notify();
+            })
+        } else {
+            act("Sematkan di atas", |this, project, _, cx| {
+                this.config.projects.push(project);
+                this.save_soon(cx);
+                cx.notify();
+            })
         };
         menu.item(act("Agen baru…", |this, project, window, cx| {
             this.show_project(Some(project), cx);
@@ -302,8 +392,10 @@ impl Workspace {
             this.request_and_report(&project.host.into(), request, window, cx);
         }))
         .separator()
-        .item(act("Hapus dari daftar", |this, project, _, cx| {
+        .item(pin)
+        .item(act("Sembunyikan", |this, project, _, cx| {
             this.config.projects.retain(|known| *known != project);
+            this.config.hidden.push(project.clone());
             if this.config.active_project.as_ref() == Some(&project) {
                 this.show_project(None, cx);
             }
@@ -384,11 +476,14 @@ impl Workspace {
         h_flex()
             .id(SharedString::from(format!("session-{host}-{session}")))
             .flex_none()
-            .h(px(24.))
-            .pl(px(32.))
+            .h(px(28.))
+            .mx_1p5()
+            .pl(px(28.))
             .pr_2()
             .gap_2()
+            .rounded(px(8.))
             .text_sm()
+            .cursor_pointer()
             .hover(|this| this.bg(cx.theme().list_hover))
             .child(status::session_dot(info, cx))
             .child(div().flex_1().min_w_0().truncate().child(info.title.clone()))
@@ -405,32 +500,138 @@ impl Workspace {
             .into_any_element()
     }
 
-    fn render_project(&self, project: &Project, cx: &mut Context<Self>) -> AnyElement {
+    fn render_project(&self, listed: &Listed, cx: &mut Context<Self>) -> AnyElement {
+        let project = &listed.project;
         let active = self.config.active_project.as_ref() == Some(project);
         let this = cx.weak_entity();
-        let (clicked, menu_project) = (project.clone(), project.clone());
+        let (clicked, menu_project, pinned) = (project.clone(), project.clone(), listed.pinned);
+        let theme = cx.theme();
+        let path = SharedString::from(project.path.clone());
         h_flex()
             .id(SharedString::from(format!("project-{}-{}", project.host, project.path)))
             .flex_none()
-            .h(px(26.))
-            .pl(px(16.))
-            .pr_2()
+            .h(px(30.))
+            .mx_1p5()
+            .px_2()
             .gap_2()
+            .rounded(px(8.))
             .text_sm()
-            .when(active, |this| this.bg(cx.theme().list_active))
-            .hover(|this| this.bg(cx.theme().list_hover))
+            .cursor_pointer()
+            .when(active, |this| this.bg(theme.list_active))
+            .when(!active, |this| this.hover(|this| this.bg(theme.list_hover)))
             .child(
                 Icon::new(if active { IconName::FolderOpen } else { IconName::Folder })
                     .small()
-                    .text_color(cx.theme().muted_foreground),
+                    .text_color(if active { theme.link } else { theme.muted_foreground }),
             )
             .child(div().flex_1().min_w_0().truncate().child(paths::name(&project.path).to_owned()))
+            .when_some(listed.branch.clone(), |this, branch| {
+                this.child(
+                    div()
+                        .flex_none()
+                        .max_w(px(96.))
+                        .truncate()
+                        .text_xs()
+                        .text_color(theme.muted_foreground)
+                        .child(branch),
+                )
+            })
+            .tooltip(move |window, cx| Tooltip::new(path.clone()).build(window, cx))
             .on_click(cx.listener(move |this, _, window, cx| {
                 this.show_project(Some(clicked.clone()), cx);
                 this.sync(window, cx);
             }))
-            .context_menu(move |menu, _, _| Self::project_menu(&this, menu, &menu_project))
+            .context_menu(move |menu, _, _| Self::project_menu(&this, menu, &menu_project, pinned))
             .into_any_element()
+    }
+
+    /// The projects of a host with the agents in each. Of those found only the
+    /// last used are listed, unless there is a reason to show another.
+    fn render_projects_on(
+        &self,
+        host: &HostKey,
+        mut agents: Vec<SessionInfo>,
+        rows: &mut Vec<AnyElement>,
+        cx: &mut Context<Self>,
+    ) {
+        let unfolded = self.unfolded.contains(host);
+        let (mut short, mut left_out) = (SHORT, 0);
+        for listed in self.projects_on(host) {
+            let path = &listed.project.path;
+            let inside: Vec<SessionInfo> = agents
+                .extract_if(.., |info| {
+                    info.agent.as_ref().is_some_and(|a| paths::same(&a.project, path))
+                })
+                .collect();
+            let active = self.config.active_project.as_ref() == Some(&listed.project);
+            if !listed.pinned {
+                let fits = short > 0;
+                short = short.saturating_sub(1);
+                if !(fits || unfolded || active || !inside.is_empty()) {
+                    left_out += 1;
+                    continue;
+                }
+            }
+            rows.push(self.render_project(&listed, cx));
+            for info in &inside {
+                rows.push(self.render_session(host, info, cx));
+            }
+        }
+        // Agents of folders that are not in the list.
+        for info in &agents {
+            rows.push(self.render_session(host, info, cx));
+        }
+        let muted = cx.theme().muted_foreground;
+        if left_out > 0 || unfolded {
+            let key = host.clone();
+            let text = if unfolded {
+                "Ringkas daftar".to_owned()
+            } else {
+                format!("{left_out} proyek lainnya")
+            };
+            rows.push(
+                h_flex()
+                    .id(SharedString::from(format!("more-{host}")))
+                    .flex_none()
+                    .h(px(28.))
+                    .mx_1p5()
+                    .px_2()
+                    .gap_2()
+                    .rounded(px(8.))
+                    .text_sm()
+                    .text_color(muted)
+                    .cursor_pointer()
+                    .hover(|this| this.bg(cx.theme().list_hover))
+                    .child(
+                        Icon::new(if unfolded {
+                            IconName::ChevronUp
+                        } else {
+                            IconName::ChevronDown
+                        })
+                        .small(),
+                    )
+                    .child(text)
+                    .on_click(cx.listener(move |this, _, _, cx| {
+                        if !this.unfolded.remove(&key) {
+                            this.unfolded.insert(key.clone());
+                        }
+                        cx.notify();
+                    }))
+                    .into_any_element(),
+            );
+        }
+        if self.scanning.contains(host) {
+            rows.push(
+                div()
+                    .flex_none()
+                    .px(px(14.))
+                    .py_1()
+                    .text_xs()
+                    .text_color(muted)
+                    .child("Mencari proyek…")
+                    .into_any_element(),
+            );
+        }
     }
 
     pub(super) fn render_projects(&self, cx: &mut Context<Self>) -> impl IntoElement {
@@ -446,7 +647,7 @@ impl Workspace {
                 (host.key.clone(), host.spec.clone(), host.status.clone(), agents)
             })
             .collect();
-        for (key, spec, state, mut agents) in list {
+        for (key, spec, state, agents) in list {
             let this = cx.weak_entity();
             let ssh = matches!(spec, HostSpec::Ssh { .. });
             let menu_key = key.clone();
@@ -455,8 +656,8 @@ impl Workspace {
                 h_flex()
                     .id(SharedString::from(format!("host-{key}")))
                     .flex_none()
-                    .h(px(28.))
-                    .px_2()
+                    .h(px(32.))
+                    .px(px(14.))
                     .gap_2()
                     .text_sm()
                     .child(status::dot(status::host_color(&state, cx)))
@@ -481,48 +682,26 @@ impl Workspace {
                     )
                     .tooltip({
                         let text = SharedString::from(status::host_text(&state));
-                        move |window, cx| {
-                            gpui_kit::component::tooltip::Tooltip::new(text.clone())
-                                .build(window, cx)
-                        }
+                        move |window, cx| Tooltip::new(text.clone()).build(window, cx)
                     })
                     .context_menu(move |menu, _, _| Self::host_menu(&this, menu, &menu_key, ssh))
                     .into_any_element(),
             );
-            let projects: Vec<Project> = self
-                .config
-                .projects
-                .iter()
-                .filter(|project| project.host == key.as_ref())
-                .cloned()
-                .collect();
-            for project in projects {
-                rows.push(self.render_project(&project, cx));
-                let belongs = |info: &SessionInfo| {
-                    info.agent.as_ref().is_some_and(|a| paths::same(&a.project, &project.path))
-                };
-                for info in agents.iter().filter(|info| belongs(info)) {
-                    rows.push(self.render_session(&key, info, cx));
-                }
-                agents.retain(|info| !belongs(info));
-            }
-            // Agents of projects that are no longer in the list.
-            for info in &agents {
-                rows.push(self.render_session(&key, info, cx));
-            }
+            self.render_projects_on(&key, agents, &mut rows, cx);
         }
         let (this, wsl) = (cx.weak_entity(), self.wsl.clone());
         let theme = cx.theme();
         v_flex()
             .size_full()
-            .bg(theme.sidebar)
             .child(
                 h_flex()
-                    .h(px(32.))
-                    .px_2()
-                    .text_xs()
+                    .flex_none()
+                    .h(px(36.))
+                    .pl(px(14.))
+                    .pr_2()
+                    .text_sm()
                     .text_color(theme.muted_foreground)
-                    .child(div().flex_1().child("PROYEK"))
+                    .child(div().flex_1().child("Proyek"))
                     .child(
                         Button::new("add-host")
                             .ghost()
@@ -531,6 +710,14 @@ impl Workspace {
                             .dropdown_menu(move |menu, _, _| Self::add_menu(&this, menu, &wsl)),
                     ),
             )
-            .child(v_flex().id("projects").flex_1().min_h_0().overflow_y_scroll().children(rows))
+            .child(
+                v_flex()
+                    .id("projects")
+                    .flex_1()
+                    .min_h_0()
+                    .pb_2()
+                    .overflow_y_scroll()
+                    .children(rows),
+            )
     }
 }

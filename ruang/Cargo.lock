@@ -6535,6 +6535,7 @@ dependencies = [
  "futures",
  "gpui-kit",
  "gpui-webview",
+ "image",
  "ruang-client",
  "ruang-ipc",
  "ruang-proto",

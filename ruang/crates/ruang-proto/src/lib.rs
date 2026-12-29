@@ -12,8 +12,9 @@ use serde::{Deserialize, Serialize};
 pub use types::*;
 pub use wire::{MAX_MESSAGE, read_message, write_message};
 
-/// Raised with any change to the messages. The app installs its own daemon on
-/// each host, so the two only differ while an update waits for old sessions.
+/// Raised with any change to the messages there are. New ones go last instead,
+/// and are not sent to an older daemon: the app installs its own on each host,
+/// so the two only differ while an update waits for old sessions.
 pub const PROTOCOL_VERSION: u32 = 1;
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -167,6 +168,9 @@ pub enum Request {
         session: SessionId,
         force: bool,
     },
+
+    /// Looks for the projects on the host.
+    FindProjects,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -186,6 +190,8 @@ pub enum Response {
     Branches(Vec<String>),
     /// The commit made or merged.
     Commit(String),
+    /// The last used first.
+    Projects(Vec<FoundProject>),
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]

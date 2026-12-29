@@ -16,6 +16,7 @@ anyhow.workspace = true
 futures.workspace = true
 gpui-kit.workspace = true
 gpui-webview.workspace = true
+image.workspace = true
 ruang-client.workspace = true
 ruang-ipc.workspace = true
 ruang-proto.workspace = true

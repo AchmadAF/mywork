@@ -769,8 +769,8 @@ impl Render for TerminalView {
         };
         let notice = if connected { ended } else { Some("Host tidak terhubung".to_owned()) };
         let theme = cx.theme();
-        let (background, muted) = (theme.background, theme.muted);
-        let (muted_foreground, border) = (theme.muted_foreground, theme.border);
+        let (popover, border) = (theme.popover, theme.border);
+        let muted_foreground = theme.muted_foreground;
         let view = cx.entity();
         let input = view.clone();
         let focus = self.focus.clone();
@@ -781,7 +781,6 @@ impl Render for TerminalView {
             .track_focus(&self.focus)
             .size_full()
             .relative()
-            .bg(background)
             .cursor(if self.hovered.is_some() {
                 CursorStyle::PointingHand
             } else {
@@ -834,7 +833,7 @@ impl Render for TerminalView {
                         .rounded(px(4.))
                         .border_1()
                         .border_color(border)
-                        .bg(muted)
+                        .bg(popover)
                         .text_xs()
                         .text_color(muted_foreground)
                         .child(notice),

@@ -18,7 +18,7 @@ use ruang_proto::{
 };
 
 use crate::{
-    agents, files, git,
+    agents, files, git, projects,
     session::{Client, Sessions},
     watch::Watch,
 };
@@ -209,6 +209,8 @@ fn handle(request: Request, client: &Client, sessions: &Arc<Sessions>) -> Result
         Request::MergeSession { session } => sessions.merge(session).map(Response::Commit),
         Request::DiscardSession { session, force } => done(sessions.discard(session, force)),
         Request::KeepSession { session, force } => done(sessions.keep(session, force)),
+
+        Request::FindProjects => projects::find().map(Response::Projects),
 
         // Handled by the caller, which has the watcher.
         Request::Watch { .. } => Ok(Response::Done),
