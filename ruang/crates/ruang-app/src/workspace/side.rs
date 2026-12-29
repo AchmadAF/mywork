@@ -383,6 +383,7 @@ impl Workspace {
         let (host, session) = (host.clone(), info.id);
         h_flex()
             .id(SharedString::from(format!("session-{host}-{session}")))
+            .flex_none()
             .h(px(24.))
             .pl(px(32.))
             .pr_2()
@@ -410,6 +411,7 @@ impl Workspace {
         let (clicked, menu_project) = (project.clone(), project.clone());
         h_flex()
             .id(SharedString::from(format!("project-{}-{}", project.host, project.path)))
+            .flex_none()
             .h(px(26.))
             .pl(px(16.))
             .pr_2()
@@ -452,6 +454,7 @@ impl Workspace {
             rows.push(
                 h_flex()
                     .id(SharedString::from(format!("host-{key}")))
+                    .flex_none()
                     .h(px(28.))
                     .px_2()
                     .gap_2()
