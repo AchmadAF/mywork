@@ -113,10 +113,27 @@ pub fn service_file() -> Option<PathBuf> {
     Some(home_dir()?.join(".config/systemd/user/ruangd.service"))
 }
 
+/// A command to the user's own systemd.
+pub fn systemctl(args: &[&str]) -> Command {
+    let mut command = Command::new("systemctl");
+    command.arg("--user").args(args);
+    // Not every SSH server sets what `systemctl` finds systemd by.
+    #[cfg(target_os = "linux")]
+    if env::var_os("XDG_RUNTIME_DIR").is_none()
+        && let Ok(process) = fs::metadata("/proc/self")
+    {
+        use std::os::unix::fs::MetadataExt as _;
+        let dir = PathBuf::from(format!("/run/user/{}", process.uid()));
+        if dir.exists() {
+            command.env("XDG_RUNTIME_DIR", dir);
+        }
+    }
+    command
+}
+
 fn start_service() -> bool {
     service_file().is_some_and(|unit| unit.exists())
-        && Command::new("systemctl")
-            .args(["--user", "start", "ruangd.service"])
+        && systemctl(&["start", "ruangd.service"])
             .stdin(Stdio::null())
             .stdout(Stdio::null())
             .stderr(Stdio::null())

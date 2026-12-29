@@ -12,15 +12,16 @@ pub fn install() -> Result<()> {
     fs::create_dir_all(unit.parent().context("the unit has no folder")?)?;
     fs::write(&unit, unit_text(&program.display().to_string()))?;
 
-    run("systemctl", &["--user", "daemon-reload"])?;
-    run("systemctl", &["--user", "enable", "ruangd.service"])?;
-    // Without lingering the service stops when the user logs out.
-    if run("loginctl", &["enable-linger"]).is_err() {
+    // Without lingering the service stops when the user logs out. It comes
+    // first, as it also starts the user's systemd where none runs yet.
+    if run(Command::new("loginctl").arg("enable-linger")).is_err() {
         eprintln!("ruangd: could not enable lingering; run: sudo loginctl enable-linger $USER");
     }
+    run(&mut ruang_ipc::systemctl(&["daemon-reload"]))?;
+    run(&mut ruang_ipc::systemctl(&["enable", "ruangd.service"]))?;
     // A daemon already running has sessions; the service takes over after it.
     if ruang_ipc::connect().is_err() {
-        run("systemctl", &["--user", "start", "ruangd.service"])?;
+        run(&mut ruang_ipc::systemctl(&["start", "ruangd.service"]))?;
     }
     Ok(())
 }
@@ -34,10 +35,11 @@ fn unit_text(program: &str) -> String {
     )
 }
 
-fn run(program: &str, args: &[&str]) -> Result<()> {
-    let status = Command::new(program).args(args).status().with_context(|| program.to_owned())?;
+fn run(command: &mut Command) -> Result<()> {
+    let name = format!("{command:?}").replace('"', "");
+    let status = command.status().with_context(|| name.clone())?;
     if !status.success() {
-        bail!("{program} {} failed", args.join(" "));
+        bail!("{name} failed");
     }
     Ok(())
 }
