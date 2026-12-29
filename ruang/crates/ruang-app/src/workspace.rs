@@ -98,6 +98,8 @@ pub struct Workspace {
     hosts: Entity<Hosts>,
     explorer: Entity<Explorer>,
     browser: Entity<Browser>,
+    /// The host whose terminals show while no project is chosen.
+    host: Option<HostKey>,
     tabs: Vec<OpenTab>,
     active: usize,
     tab_scroll: ScrollHandle,
@@ -144,6 +146,7 @@ impl Workspace {
             hosts,
             explorer,
             browser,
+            host: None,
             tabs: Vec::new(),
             active: 0,
             tab_scroll: ScrollHandle::new(),
@@ -300,8 +303,10 @@ impl Workspace {
             Some(project) => (project.host.clone().into(), project.path.clone()),
             None => {
                 let hosts = self.hosts.read(cx);
-                let host = hosts.list.iter().find(|host| host.info().is_some());
-                host.or(hosts.list.first())
+                let chosen = self.host.as_ref().and_then(|key| hosts.get(key));
+                chosen
+                    .or_else(|| hosts.list.iter().find(|host| host.info().is_some()))
+                    .or(hosts.list.first())
                     .map(|host| (host.key.clone(), host.home()))
                     .unwrap_or_default()
             }
@@ -542,6 +547,7 @@ impl Workspace {
             let project =
                 self.config.projects.iter().find(|project| project.host == host.as_ref()).cloned();
             self.show_project(project, cx);
+            self.host = Some(host.clone());
         }
         self.config.show_terminal = true;
         self.active_terminal.insert(host.clone(), session);
