@@ -26,8 +26,10 @@ use crate::{
     paths, review, status,
 };
 
-/// How many of the projects found are listed at first.
+/// How many of the projects found are listed at first, and how many when
+/// other hosts need room below.
 const SHORT: usize = 8;
+const SHORTER: usize = 4;
 
 type MenuAct = Rc<dyn Fn(&mut Workspace, &mut Window, &mut Context<Workspace>)>;
 
@@ -82,6 +84,20 @@ impl Workspace {
         })
         .detach();
         cx.notify();
+    }
+
+    /// Why the projects of a host are not all there yet, if they aren't.
+    pub(super) fn project_note(&self, host: &HostKey, cx: &App) -> Option<&'static str> {
+        if self.scanning.contains(host) {
+            return Some("Mencari proyek…");
+        }
+        let hosts = self.hosts.read(cx);
+        let known = self.config.found.iter().any(|found| found.host == host.as_ref());
+        // An older daemon goes on until what it runs has ended.
+        (hosts.is_connected(host) && !hosts.is_current(host) && !known).then_some(
+            "ruangd lama masih memegang terminal di sini. Tutup terminalnya, lalu pilih \
+             \"Sambung ulang\" di menu host supaya proyeknya dicari.",
+        )
     }
 
     /// The projects of a host: those pinned first, then those found.
@@ -555,7 +571,8 @@ impl Workspace {
         cx: &mut Context<Self>,
     ) {
         let unfolded = self.unfolded.contains(host);
-        let (mut short, mut left_out) = (SHORT, 0);
+        let alone = self.hosts.read(cx).list.len() == 1;
+        let (mut short, mut left_out) = (if alone { SHORT } else { SHORTER }, 0);
         for listed in self.projects_on(host) {
             let path = &listed.project.path;
             let inside: Vec<SessionInfo> = agents
@@ -620,7 +637,7 @@ impl Workspace {
                     .into_any_element(),
             );
         }
-        if self.scanning.contains(host) {
+        if let Some(note) = self.project_note(host, cx) {
             rows.push(
                 div()
                     .flex_none()
@@ -628,7 +645,7 @@ impl Workspace {
                     .py_1()
                     .text_xs()
                     .text_color(muted)
-                    .child("Mencari proyek…")
+                    .child(note)
                     .into_any_element(),
             );
         }

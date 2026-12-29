@@ -209,6 +209,17 @@ impl Workspace {
             .map(|distribution| HostSpec::Wsl { distribution: distribution.clone() })
             .filter(|spec| hosts.get(&hosts::key(spec)).is_none())
             .collect();
+        let notes: Vec<String> = hosts
+            .list
+            .iter()
+            .filter_map(|host| {
+                let note = match host.info() {
+                    Some(_) => self.project_note(&host.key, cx)?.to_owned(),
+                    None => status::host_text(&host.status),
+                };
+                Some(format!("{}: {note}", host.spec.label()))
+            })
+            .collect();
         let projects = self.all_projects(cx);
         let more = projects.len().saturating_sub(CARDS);
         let now = SystemTime::now()
@@ -277,14 +288,14 @@ impl Workspace {
         let place = chosen
             .as_ref()
             .map(|project| format!("{} · {}", self.host_label(&project.host, cx), project.path));
-        let empty = cards.is_empty().then(|| {
-            heading(if self.scanning.is_empty() {
-                "Belum ada proyek yang ditemukan. Tambah folder lewat tombol + di samping nama host."
-                    .to_owned()
-            } else {
-                "Mencari proyek…".to_owned()
-            })
+        let empty = (cards.is_empty() && notes.is_empty()).then(|| {
+            heading(
+                "Belum ada proyek yang ditemukan. Tambah folder lewat tombol + di samping nama \
+                 host."
+                    .to_owned(),
+            )
         });
+        let notes: Vec<AnyElement> = notes.into_iter().map(heading).collect();
         div().id("home").size_full().overflow_y_scroll().child(
             v_flex()
                 .w_full()
@@ -332,6 +343,7 @@ impl Workspace {
                         .gap_2()
                         .child(heading("Proyek terakhir dipakai".to_owned()))
                         .children(empty)
+                        .children(notes)
                         .child(h_flex().flex_wrap().items_start().gap_2().children(cards))
                         .when(more > 0, |this| {
                             this.child(
