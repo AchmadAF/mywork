@@ -140,6 +140,7 @@ pub struct Workspace {
     tab_columns: Entity<ResizableState>,
     /// What shows through the glass, once it is made.
     picture: Option<Arc<RenderImage>>,
+    painting: Option<Task<()>>,
     /// The hosts whose projects were looked for since the app started, and
     /// those where that still goes on.
     scanned: HashSet<HostKey>,
@@ -195,6 +196,7 @@ impl Workspace {
             side_rows: cx.new(|_| ResizableState::default()),
             tab_columns: cx.new(|_| ResizableState::default()),
             picture: None,
+            painting: None,
             scanned: HashSet::new(),
             scanning: HashSet::new(),
             unfolded: HashSet::new(),
@@ -245,7 +247,8 @@ impl Workspace {
     fn paint_picture(&mut self, cx: &mut Context<Self>) {
         let (backdrop, dark) = (self.config.backdrop, self.config.dark);
         let picture = cx.background_spawn(async move { glass::picture(backdrop, dark) });
-        cx.spawn(async move |this, cx| {
+        // Instead of one that is still being made, which nobody wants any more.
+        self.painting = Some(cx.spawn(async move |this, cx| {
             let picture = picture.await;
             let _ = this.update(cx, |this, cx| {
                 if let Some(old) = this.picture.replace(Arc::new(picture)) {
@@ -253,8 +256,7 @@ impl Workspace {
                 }
                 cx.notify();
             });
-        })
-        .detach();
+        }));
     }
 
     // What is in front.

@@ -6529,7 +6529,7 @@ dependencies = [
 
 [[package]]
 name = "ruang-app"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "anyhow",
  "futures",
@@ -6547,7 +6547,7 @@ dependencies = [
 
 [[package]]
 name = "ruang-client"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "anyhow",
  "futures-channel",
@@ -6559,7 +6559,7 @@ dependencies = [
 
 [[package]]
 name = "ruang-ipc"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "interprocess",
  "libc",
@@ -6568,7 +6568,7 @@ dependencies = [
 
 [[package]]
 name = "ruang-proto"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "postcard",
  "serde",
@@ -6576,14 +6576,14 @@ dependencies = [
 
 [[package]]
 name = "ruang-term"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "alacritty_terminal",
 ]
 
 [[package]]
 name = "ruangd"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "anyhow",
  "libc",

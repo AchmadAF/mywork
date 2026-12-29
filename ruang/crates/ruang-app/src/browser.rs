@@ -312,7 +312,7 @@ impl Browser {
             .with_initialization_script(key_script())
             .with_ipc_handler(move |message| {
                 if let Some(key) = KEYS.iter().find(|key| *key == message.body()) {
-                    send(&keys, PageEvent::Key(*key));
+                    send(&keys, PageEvent::Key(key));
                 }
             })
             .with_document_title_changed_handler(move |title| {
@@ -354,7 +354,9 @@ impl Browser {
                 }
                 if let Ok(key) = Keystroke::parse(key) {
                     // After this, as the workspace may change this view.
-                    window.defer(cx, move |window, cx| drop(window.dispatch_keystroke(key, cx)));
+                    window.defer(cx, move |window, cx| {
+                        window.dispatch_keystroke(key, cx);
+                    });
                 }
                 return;
             }
