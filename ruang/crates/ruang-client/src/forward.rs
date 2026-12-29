@@ -37,18 +37,39 @@ impl Forwards {
     /// Opens `port` of the host here, and returns the port it has here: the
     /// same one unless something else uses it.
     pub fn open(&mut self, target: &str, port: u16) -> Result<u16> {
-        let key = (target.to_owned(), port);
-        if let Some((local, child)) = self.open.get_mut(&key)
+        if let Some((local, child)) = self.open.get_mut(&(target.to_owned(), port))
             && child.try_wait().is_ok_and(|ended| ended.is_none())
         {
             return Ok(*local);
         }
-        let local = free_port(port)?;
+        self.start(target, port, port)
+    }
+
+    /// Opens a port again after its connection was lost, as `local` here if
+    /// that is still free.
+    pub fn reopen(&mut self, target: &str, port: u16, local: u16) -> Result<u16> {
+        self.close(target, port);
+        self.start(target, port, local)
+    }
+
+    pub fn close(&mut self, target: &str, port: u16) {
+        // What is left of a lost connection may take long to notice it.
+        if let Some((_, mut child)) = self.open.remove(&(target.to_owned(), port)) {
+            let _ = child.kill();
+            let _ = child.wait();
+        }
+    }
+
+    fn start(&mut self, target: &str, port: u16, wanted: u16) -> Result<u16> {
+        let local = free_port(wanted)?;
         let mut command = Command::new("ssh");
-        command.args(["-N", "-T", "-o", "BatchMode=yes", "-o", "ExitOnForwardFailure=yes"]);
+        command.args(["-T", "-o", "BatchMode=yes", "-o", "ExitOnForwardFailure=yes"]);
         command.args(["-o", "ConnectTimeout=10", "-o", "ServerAliveInterval=15", "-L"]);
         command.arg(format!("127.0.0.1:{local}:localhost:{port}")).args(["--", target]);
-        command.stdin(Stdio::null()).stdout(Stdio::null()).stderr(Stdio::piped());
+        // It reads until this process ends, however that happens, and takes
+        // the connection with it.
+        command.arg("cat");
+        command.stdin(Stdio::piped()).stdout(Stdio::null()).stderr(Stdio::piped());
         no_window(&mut command);
         let mut child = command.spawn().context("could not start ssh")?;
 
@@ -61,7 +82,7 @@ impl Forwards {
             }
             std::thread::sleep(Duration::from_millis(100));
         }
-        self.open.insert(key, (local, child));
+        self.open.insert((target.to_owned(), port), (local, child));
         Ok(local)
     }
 }
