@@ -14,7 +14,6 @@ use gpui_kit::{
         button::{Button, ButtonVariants as _},
         h_flex,
         input::{Input, InputEvent, InputState},
-        tab::{Tab, TabBar},
         v_flex,
     },
     prelude::FluentBuilder as _,
@@ -24,7 +23,41 @@ use gpui_webview::WebView;
 use ruang_client::local_port;
 use wry::{NewWindowResponse, PageLoadEvent, WebContext, WebViewBuilder};
 
-use crate::hosts::Wish;
+use crate::{
+    hosts::Wish,
+    pill::{Pill, act, strip},
+};
+
+/// The shortcuts that work in a page as they do beside it. A page gets the
+/// keys first and could make them up, so these only change what is shown.
+const KEYS: [&str; 11] = [
+    "ctrl-tab",
+    "ctrl-shift-tab",
+    "ctrl-shift-b",
+    "ctrl-shift-e",
+    "ctrl-shift-h",
+    "ctrl-shift-l",
+    "ctrl-shift-m",
+    "ctrl-shift-p",
+    "ctrl-shift-s",
+    "ctrl-`",
+    "f11",
+];
+
+/// Has a page pass those keys on.
+fn key_script() -> String {
+    format!(
+        "addEventListener('keydown', event => {{
+            if (event.altKey || event.metaKey) return;
+            const name = (event.ctrlKey ? 'ctrl-' : '') + (event.shiftKey ? 'shift-' : '')
+                + event.key.toLowerCase();
+            if (!{KEYS:?}.includes(name)) return;
+            event.preventDefault();
+            event.stopImmediatePropagation();
+            window.ipc.postMessage(name);
+        }}, true);"
+    )
+}
 
 const SLEEP_AFTER: Duration = Duration::from_secs(5 * 60);
 
@@ -33,6 +66,7 @@ enum PageEvent {
     Loading(usize, String),
     Loaded(usize, String),
     Open(String),
+    Key(&'static str),
 }
 
 struct Page {
@@ -47,6 +81,7 @@ struct Page {
 pub struct Browser {
     pages: Vec<Page>,
     active: usize,
+    scroll: ScrollHandle,
     next: usize,
     address: Entity<InputState>,
     /// The panel is open.
@@ -130,6 +165,7 @@ impl Browser {
         let mut this = Self {
             pages: Vec::new(),
             active: 0,
+            scroll: ScrollHandle::new(),
             next: 0,
             address,
             shown: false,
@@ -268,11 +304,17 @@ impl Browser {
         let send = |events: &mpsc::UnboundedSender<PageEvent>, event| {
             let _ = events.unbounded_send(event);
         };
-        let (titles, loads, windows) =
-            (self.events.clone(), self.events.clone(), self.events.clone());
+        let (titles, loads, windows, keys) =
+            (self.events.clone(), self.events.clone(), self.events.clone(), self.events.clone());
         let builder = WebViewBuilder::new_with_web_context(&mut self.context)
             .with_url(&page.url)
             .with_devtools(true)
+            .with_initialization_script(key_script())
+            .with_ipc_handler(move |message| {
+                if let Some(key) = KEYS.iter().find(|key| *key == message.body()) {
+                    send(&keys, PageEvent::Key(key));
+                }
+            })
             .with_document_title_changed_handler(move |title| {
                 send(&titles, PageEvent::Title(id, title));
             })
@@ -304,6 +346,18 @@ impl Browser {
         match event {
             PageEvent::Open(url) => {
                 self.open(url, window, cx);
+                return;
+            }
+            PageEvent::Key(key) => {
+                if let Some(view) = self.view() {
+                    let _ = view.read(cx).raw().focus_parent();
+                }
+                if let Ok(key) = Keystroke::parse(key) {
+                    // After this, as the workspace may change this view.
+                    window.defer(cx, move |window, cx| {
+                        window.dispatch_keystroke(key, cx);
+                    });
+                }
                 return;
             }
             PageEvent::Title(id, title) => {
@@ -407,33 +461,31 @@ impl Render for Browser {
         let view = self.view();
         let theme = cx.theme();
         let url = self.pages.get(self.active).map(|page| page.url.clone());
-        let tabs = TabBar::new("pages")
-            .selected_index(self.active)
-            .on_click(cx.listener(|this, index: &usize, window, cx| {
-                this.active = *index;
-                this.sync(window, cx);
-                cx.emit(Wish::Changed);
-            }))
-            .children(self.pages.iter().enumerate().map(|(index, page)| {
-                let title: String = page.title.chars().take(24).collect();
-                Tab::new()
-                    .label(title)
-                    .when(page.view.is_none() && index != self.active, |tab| tab.opacity(0.6))
-                    .suffix(
-                        Button::new(("close-page", page.id))
-                            .ghost()
-                            .xsmall()
-                            .icon(IconName::Close)
-                            .on_click(cx.listener(move |this, _, window, cx| {
-                                cx.stop_propagation();
-                                this.close(index, window, cx);
-                            })),
-                    )
-            }))
-            .suffix(
+        let pills = self
+            .pages
+            .iter()
+            .enumerate()
+            .map(|(index, page)| {
+                let active = index == self.active;
+                let click = act(cx, move |this: &mut Self, window, cx| {
+                    this.active = index;
+                    this.sync(window, cx);
+                    cx.emit(Wish::Changed);
+                });
+                let close = act(cx, move |this: &mut Self, window, cx| {
+                    this.close(index, window, cx);
+                });
+                Pill::new(format!("page-{}", page.id), page.title.clone(), click)
+                    .active(active)
+                    .dim(page.view.is_none() && !active)
+                    .on_close("Tutup", close)
+            })
+            .collect();
+        let tabs =
+            h_flex().flex_none().p_1().gap_1().child(strip("pages", &self.scroll, pills)).child(
                 Button::new("new-page")
                     .ghost()
-                    .xsmall()
+                    .small()
                     .icon(IconName::Plus)
                     .tooltip("Tab baru")
                     .on_click(cx.listener(|this, _, window, cx| {
@@ -505,12 +557,7 @@ impl Render for Browser {
                 })
                 .into_any_element(),
         };
-        v_flex()
-            .size_full()
-            .bg(theme.background)
-            .child(tabs)
-            .child(bar)
-            .child(div().flex_1().min_h_0().child(content))
+        v_flex().size_full().child(tabs).child(bar).child(div().flex_1().min_h_0().child(content))
     }
 }
 

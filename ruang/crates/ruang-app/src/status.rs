@@ -68,6 +68,18 @@ pub fn permission_text(mode: PermissionMode) -> &'static str {
     }
 }
 
+/// How long ago something was, in seconds, in words.
+pub fn ago(seconds: u64) -> String {
+    match seconds {
+        0..60 => "baru saja".to_owned(),
+        60..3600 => format!("{} menit lalu", seconds / 60),
+        3600..86_400 => format!("{} jam lalu", seconds / 3600),
+        86_400..2_592_000 => format!("{} hari lalu", seconds / 86_400),
+        2_592_000..31_536_000 => format!("{} bulan lalu", seconds / 2_592_000),
+        _ => format!("{} tahun lalu", seconds / 31_536_000),
+    }
+}
+
 /// Shells put the user, the host and the whole path in the title, of which
 /// only the folder tells one terminal from another.
 pub fn terminal_title(title: &str) -> SharedString {
@@ -84,6 +96,14 @@ mod tests {
     use core::prelude::v1::test;
 
     use super::*;
+
+    #[test]
+    fn says_how_long_ago() {
+        assert_eq!(ago(59), "baru saja");
+        assert_eq!(ago(3599), "59 menit lalu");
+        assert_eq!(ago(2 * 86_400), "2 hari lalu");
+        assert_eq!(ago(400 * 86_400), "1 tahun lalu");
+    }
 
     #[test]
     fn shows_the_folder_of_a_shell() {

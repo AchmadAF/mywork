@@ -370,7 +370,6 @@ impl Render for ChatView {
         let asks = status == Some(SessionStatus::NeedsYou);
         v_flex()
             .size_full()
-            .bg(theme.background)
             .child(
                 list(
                     self.list.clone(),

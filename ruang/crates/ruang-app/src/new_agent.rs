@@ -246,6 +246,8 @@ impl Render for NewAgent {
     fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let agents = self.agents(cx).to_vec();
         let modes = self.modes(cx);
+        let place = self.hosts.read(cx).get(&self.host).map(|host| host.spec.clone());
+        let none = !agents.is_empty() && !agents.iter().any(|agent| agent.installed);
         let theme = cx.theme();
         let muted = theme.muted_foreground;
         let label =
@@ -303,12 +305,22 @@ impl Render for NewAgent {
                 div()
                     .text_sm()
                     .text_color(muted)
-                    .child(format!("{} · {}", paths::name(&self.project), self.host)),
+                    .child(format!("{} · {}", paths::name(&self.project), place.as_ref().map(HostSpec::label).unwrap_or_default())),
             )
             .child(Textarea::new(&self.prompt))
             .child(label("Agen"))
             .when(agents.is_empty(), |this| {
                 this.child(div().text_sm().text_color(muted).child("Mencari agen di host ini…"))
+            })
+            .when(none, |this| {
+                // The usual reason: they are in WSL, which sees the same drives.
+                let hint = if place == Some(HostSpec::Local) {
+                    "Belum ada agen di Windows. Kalau agennya ada di WSL, tambahkan WSL-nya \
+                     lewat \"Tambah host\", lalu pilih proyek yang sama di sana."
+                } else {
+                    "Belum ada agen yang terpasang di host ini."
+                };
+                this.child(div().text_sm().text_color(theme.warning).child(hint))
             })
             .child(v_flex().children(rows))
             .child(

@@ -59,6 +59,20 @@ pub fn same(a: &str, b: &str) -> bool {
     a.trim_end_matches('/') == b.trim_end_matches('/')
 }
 
+/// Names a folder the same for Windows and for the WSL on it, which sees the
+/// drives below `/mnt`.
+pub fn on_this_device(path: &str) -> String {
+    let drive = path.strip_prefix("/mnt/").and_then(|rest| {
+        let (drive, rest) = rest.split_once('/').unwrap_or((rest, ""));
+        (drive.len() == 1).then(|| format!("{drive}:\\{rest}"))
+    });
+    match drive {
+        Some(path) => path.replace('/', "\\").to_lowercase(),
+        None if is_windows(path) => path.replace('/', "\\").to_lowercase(),
+        None => path.to_owned(),
+    }
+}
+
 /// Makes a path written in some output absolute.
 pub fn resolve(folder: &str, home: &str, path: &str) -> String {
     let path = match path.strip_prefix('~') {
@@ -164,6 +178,13 @@ pub fn language(path: &str) -> &'static str {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_drive_is_the_same_from_wsl() {
+        assert_eq!(on_this_device("/mnt/d/Work/app"), on_this_device("D:\\work\\app"));
+        assert_eq!(on_this_device("/mnt/data/app"), "/mnt/data/app");
+        assert_eq!(on_this_device("/home/me/app"), "/home/me/app");
+    }
 
     #[test]
     fn takes_paths_of_both_systems_apart() {

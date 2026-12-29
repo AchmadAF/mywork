@@ -23,8 +23,13 @@ saat pertama kali dibuka.
   komputer lain lewat SSH. Tambahkan dengan "Tambah host" di kiri atas.
 - Di setiap host berjalan `ruangd`, yang memegang terminal dan agen. Jendela boleh
   ditutup; pekerjaan tetap jalan dan muncul lagi saat dibuka.
-- **Proyek** adalah folder di sebuah host. Klik kanan untuk memulai agen, membuka
-  terminal, atau melihat perubahan.
+- **Proyek** adalah folder di sebuah host. `ruangd` mencarinya sendiri: repository Git
+  dan folder berisi `package.json`, `Cargo.toml`, dan sejenisnya, di folder home dan
+  drive tetap. Yang terakhir dipakai tampil lebih dulu. Klik kanan untuk memulai agen,
+  membuka terminal, melihat perubahan, menyematkan, atau menyembunyikan.
+- **Mode tab** (`Ctrl+Shift+M`) menjadikan file, agen, terminal, dan browser tab yang
+  masing-masing memenuhi jendela. `F11` untuk layar penuh.
+- **Cari** (`Ctrl+Shift+P`) menemukan sesi, proyek, dan perintah.
 - **Agen** (Claude Code, Codex, OpenCode, dan program terminal lain) mulai di branch
   dan worktree sendiri, dan meminta izin dulu. Izin bisa dilonggarkan per sesi.
 - Pilih beberapa agen untuk satu tugas, lalu **Bandingkan** hasilnya dan pakai satu.
@@ -55,6 +60,9 @@ atau `"typed"` untuk diketikkan. Id yang sama dengan agen bawaan akan menggantik
 Pengaturan aplikasinya sendiri ada di `%LOCALAPPDATA%\ruang\config.json`, misalnya
 `max_local_agents` (bawaan 2) dan `search` untuk mesin pencari.
 
+Latar di balik panel kaca adalah wallpaper desktop yang diburamkan sekali saat aplikasi
+mulai. Gantinya, aurora, bisa dipilih lewat `Ctrl+Shift+P`.
+
 ### Pemakaian resource
 
 Diukur di laptop i3-6006U dengan Windows 10, saat diam: jendela sekitar 40 sampai 50 MB
@@ -65,6 +73,10 @@ dan dilepas setelah 5 menit tidak dilihat.
 
 | Tombol | Fungsi |
 | --- | --- |
+| `Ctrl+Shift+P` | Cari sesi, proyek, atau perintah |
+| `Ctrl+Shift+H` | Beranda |
+| `Ctrl+Shift+M` | Mode tab atau panel berdampingan |
+| `F11` | Layar penuh |
 | `Ctrl+Shift+N` | Agen baru |
 | `Ctrl+Shift+T` | Terminal baru |
 | `` Ctrl+` `` | Buka atau tutup terminal |

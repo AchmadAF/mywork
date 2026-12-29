@@ -565,7 +565,6 @@ impl Render for ReviewView {
 
         v_flex()
             .size_full()
-            .bg(theme.background)
             .child(header)
             .child(div().flex_1().min_h_0().child(content))
             .child(footer)

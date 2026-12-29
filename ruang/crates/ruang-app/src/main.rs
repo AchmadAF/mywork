@@ -11,9 +11,11 @@ mod config;
 mod dialogs;
 mod explorer;
 mod file_tab;
+mod glass;
 mod hosts;
 mod new_agent;
 mod paths;
+mod pill;
 mod review;
 mod session_tab;
 mod status;
@@ -23,7 +25,7 @@ mod workspace;
 use std::{path::PathBuf, time::Duration};
 
 use gpui_kit::{
-    component::{Theme, ThemeMode, TitleBar, input::CursorBlink},
+    component::{Theme, TitleBar, input::CursorBlink},
     *,
 };
 
@@ -49,8 +51,7 @@ fn main() {
         gpui_kit::init(cx);
         // Windows shows notifications only of programs it can name.
         cx.set_app_identity("AchmadAF.Ruang", "Ruang");
-        let mode = if config.dark { ThemeMode::Dark } else { ThemeMode::Light };
-        Theme::change(mode, None, cx);
+        glass::apply(config.dark, cx);
         let theme = Theme::global_mut(cx);
         // The browser is on the right and would cover them there.
         theme.notification.placement = Anchor::BottomLeft;
