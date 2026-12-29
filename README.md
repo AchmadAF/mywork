@@ -34,6 +34,33 @@ Host SSH harus bisa dimasuki dengan kunci, tanpa kata sandi, dan sudah pernah
 dihubungi sekali dengan `ssh` dari terminal Windows. Di menu host ada "Pasang sebagai
 layanan" supaya `ruangd` ikut menyala dengan komputernya.
 
+Untuk mendaftarkan agen lain, buat `agents.json` di folder data `ruangd` pada host itu
+(`%LOCALAPPDATA%\ruang` di Windows, `~/.local/state/ruang` di Linux):
+
+```json
+[
+  {
+    "id": "agenku",
+    "name": "Agenku",
+    "command": ["agenku", "--mode", "tui"],
+    "prompt": "argument",
+    "bypass": ["--yes"]
+  }
+]
+```
+
+`prompt` mengatur cara tugas pertama dikirim: `"argument"`, `{"option": "--prompt"}`,
+atau `"typed"` untuk diketikkan. Id yang sama dengan agen bawaan akan menggantikannya.
+
+Pengaturan aplikasinya sendiri ada di `%LOCALAPPDATA%\ruang\config.json`, misalnya
+`max_local_agents` (bawaan 2) dan `search` untuk mesin pencari.
+
+### Pemakaian resource
+
+Diukur di laptop i3-6006U dengan Windows 10, saat diam: jendela sekitar 40 sampai 50 MB
+RAM, `ruangd` sekitar 7 MB, dan CPU 0%. Halaman browser memakai WebView2 (sekitar 100 MB)
+dan dilepas setelah 5 menit tidak dilihat.
+
 ### Pintasan
 
 | Tombol | Fungsi |
