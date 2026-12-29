@@ -1,6 +1,9 @@
 //! The start page: what to do next, what runs, and the projects last used.
 
-use std::time::SystemTime;
+use std::{
+    collections::{HashMap, hash_map::Entry},
+    time::SystemTime,
+};
 
 use gpui_kit::{
     component::{
@@ -34,6 +37,38 @@ impl Workspace {
             hosts.list.iter().flat_map(|host| self.projects_on(&host.key)).collect();
         all.sort_by_key(|listed| std::cmp::Reverse((listed.pinned, listed.used)));
         all
+    }
+
+    /// Those projects without the ones that are there twice, as Windows and WSL
+    /// share the drives. Of two, the one where agents can work is kept.
+    fn distinct_projects(&self, cx: &App) -> Vec<Listed> {
+        let hosts = self.hosts.read(cx);
+        let mut places: HashMap<String, usize> = HashMap::new();
+        let mut distinct: Vec<Listed> = Vec::new();
+        for listed in self.all_projects(cx) {
+            let state = hosts.get(&listed.project.host);
+            if state.is_none_or(|host| matches!(host.spec, HostSpec::Ssh { .. })) {
+                distinct.push(listed);
+                continue;
+            }
+            let has_agents = state.is_some_and(|host| host.agents.iter().any(|a| a.installed));
+            let is_active = self.config.active_project.as_ref() == Some(&listed.project);
+            match places.entry(paths::on_this_device(&listed.project.path)) {
+                Entry::Vacant(place) => {
+                    place.insert(distinct.len());
+                    distinct.push(listed);
+                }
+                Entry::Occupied(place) => {
+                    let known = &mut distinct[*place.get()];
+                    let keeps =
+                        known.pinned || self.config.active_project.as_ref() == Some(&known.project);
+                    if is_active || (has_agents && !keeps) {
+                        *known = listed;
+                    }
+                }
+            }
+        }
+        distinct
     }
 
     pub(super) fn host_label(&self, host: &str, cx: &App) -> String {
@@ -220,7 +255,7 @@ impl Workspace {
                 Some(format!("{}: {note}", host.spec.label()))
             })
             .collect();
-        let projects = self.all_projects(cx);
+        let projects = self.distinct_projects(cx);
         let more = projects.len().saturating_sub(CARDS);
         let now = SystemTime::now()
             .duration_since(SystemTime::UNIX_EPOCH)
