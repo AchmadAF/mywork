@@ -16,7 +16,6 @@ use gpui_kit::{
     *,
 };
 use ruang_client::HostSpec;
-use ruang_client::HostSpec;
 use ruang_proto::{AgentInfo, PermissionMode, Request, Response, SessionInfo, StartAgents};
 
 use crate::{
