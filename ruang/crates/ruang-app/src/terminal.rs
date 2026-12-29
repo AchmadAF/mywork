@@ -153,6 +153,8 @@ impl TerminalView {
     }
 
     fn feed(&mut self, data: &[u8], cx: &mut Context<Self>) {
+        // What was under the mouse may be gone.
+        self.hovered = None;
         // Its replies are dropped, as the daemon has answered already.
         for event in self.emulator.feed(data) {
             if let TermEvent::Copy(text) = event {

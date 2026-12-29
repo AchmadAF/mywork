@@ -820,7 +820,8 @@ impl Workspace {
         };
         let dark = config.dark;
         let project = config.active_project.as_ref().map_or("Ruang".to_owned(), |project| {
-            format!("{} — {}", paths::name(&project.path), project.host)
+            let host = self.hosts.read(cx).get(&project.host).map(|host| host.spec.label());
+            format!("{} — {}", paths::name(&project.path), host.unwrap_or_default())
         });
         TitleBar::new().child(
             h_flex()
