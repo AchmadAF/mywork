@@ -11,7 +11,7 @@ use gpui_kit::{
     *,
 };
 
-use super::{Front, Workspace};
+use super::{Front, Item, Workspace};
 use crate::{
     glass::Backdrop,
     paths,
@@ -52,6 +52,21 @@ impl Entry {
 }
 
 impl Workspace {
+    fn file_entries(&self, cx: &Context<Self>) -> Vec<Entry> {
+        let files = self.tabs.iter().enumerate().filter_map(|(index, tab)| match &tab.item {
+            Item::File(file) => Some((index, file.read(cx))),
+            _ => None,
+        });
+        files
+            .map(|(index, file)| Entry {
+                icon: IconName::FileText,
+                label: file.title(),
+                detail: format!("{} · {}", self.host_label(&file.host, cx), file.path).into(),
+                act: act(cx, move |this: &mut Self, window, cx| this.select(index, window, cx)),
+            })
+            .collect()
+    }
+
     fn session_entries(&self, cx: &Context<Self>) -> Vec<Entry> {
         let hosts = self.hosts.read(cx);
         let sessions = hosts.list.iter().flat_map(|host| {
@@ -188,6 +203,7 @@ impl Workspace {
 
     pub(super) fn show_palette(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         let groups: Vec<(&str, Vec<Entry>)> = [
+            ("File yang terbuka", self.file_entries(cx)),
             ("Sesi", self.session_entries(cx)),
             ("Proyek", self.project_entries(cx)),
             ("Perintah", self.command_entries(cx)),
@@ -209,7 +225,7 @@ impl Workspace {
             let chosen = groups.clone();
             let mut command = Command::new(&state)
                 .bordered(false)
-                .placeholder("Cari sesi, proyek atau perintah")
+                .placeholder("Cari file terbuka, sesi, proyek, atau perintah")
                 .max_h(px(420.))
                 .empty(|_, _, _| div().p_4().text_sm().child("Tidak ada yang cocok."))
                 .on_confirm(move |index, window, cx| {
@@ -223,7 +239,8 @@ impl Workspace {
                 let items = entries.iter().map(Entry::item);
                 command = command.group(CommandGroup::new().label(*label).items(items));
             }
-            dialog.close_button(false).w(px(620.)).p(px(5.)).child(command)
+            let surface = cx.theme().popover;
+            dialog.close_button(false).w(px(620.)).p(px(5.)).bg(surface).child(command)
         });
     }
 }
