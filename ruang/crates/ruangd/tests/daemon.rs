@@ -1,7 +1,6 @@
 //! Runs the real daemon and talks to it as the app does.
 
 use std::{
-    path::Path,
     process::{Child, ChildStdin, ChildStdout, Command, Stdio},
     time::{Duration, Instant},
 };
@@ -210,7 +209,7 @@ mod with_agents {
         git(&work, &["init", "--quiet", "-b", "main"]);
         git(&work, &["config", "user.name", "Test"]);
         git(&work, &["config", "user.email", "test@example.com"]);
-        std::fs::write(Path::new(&work).join("a.txt"), "one\n").unwrap();
+        std::fs::write(std::path::Path::new(&work).join("a.txt"), "one\n").unwrap();
         git(&work, &["add", "."]);
         git(&work, &["commit", "--quiet", "-m", "first"]);
         work
@@ -250,7 +249,7 @@ mod with_agents {
         assert_eq!((tree.branch.as_str(), tree.base.as_str()), ("try", "main"));
 
         app.wait_for_status(info.id, |status| status == SessionStatus::NeedsYou);
-        assert!(!Path::new(&project).join("made.txt").exists());
+        assert!(!std::path::Path::new(&project).join("made.txt").exists());
         type_line(&mut app, info.id, "");
         app.wait_for_status(info.id, |status| status == SessionStatus::Working);
 
@@ -265,13 +264,13 @@ mod with_agents {
         let discard = |force| Request::DiscardSession { session: info.id, force };
         let error = app.try_request(discard(false)).unwrap_err();
         assert!(error.contains("1 uncommitted files"), "{error}");
-        assert!(Path::new(&tree.path).join("made.txt").exists());
+        assert!(std::path::Path::new(&tree.path).join("made.txt").exists());
 
         app.request(Request::GitCommit { path: tree.path.clone(), message: "made".into() });
         app.request(Request::MergeSession { session: info.id });
-        assert!(Path::new(&project).join("made.txt").exists());
+        assert!(std::path::Path::new(&project).join("made.txt").exists());
         app.request(discard(false));
-        assert!(!Path::new(&tree.path).exists());
+        assert!(!std::path::Path::new(&tree.path).exists());
         assert_eq!(app.request(Request::ListSessions), Response::Sessions(vec![]));
     }
 
@@ -288,7 +287,7 @@ mod with_agents {
         let branches: Vec<_> = sessions.iter().map(branch).collect();
         assert_eq!(branches, ["try-fake", "try-fake-2", "try-fake-3"]);
         for info in &sessions {
-            while !Path::new(&info.cwd).join("made.txt").exists() {
+            while !std::path::Path::new(&info.cwd).join("made.txt").exists() {
                 std::thread::sleep(Duration::from_millis(50));
             }
         }
@@ -298,8 +297,8 @@ mod with_agents {
         app.request(keep(true));
         let left = app.session(Request::ListSessions);
         assert_eq!((left.id, left.agent.unwrap().group), (sessions[1].id, None));
-        assert!(!Path::new(&sessions[0].cwd).exists());
-        assert!(Path::new(&sessions[1].cwd).join("made.txt").exists());
+        assert!(!std::path::Path::new(&sessions[0].cwd).exists());
+        assert!(std::path::Path::new(&sessions[1].cwd).join("made.txt").exists());
     }
 
     #[test]
