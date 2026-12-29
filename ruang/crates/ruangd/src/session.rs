@@ -385,13 +385,13 @@ impl Sessions {
                 }
                 TermEvent::Title(title) => {
                     // Agents animate their titles; a shell's says where it is.
-                    let title = title.trim();
+                    let title = short_title(&title);
                     if state.info.agent.is_none()
                         && !state.renamed
                         && !title.is_empty()
                         && state.info.title != title
                     {
-                        state.info.title = title.to_owned();
+                        state.info.title = title;
                         self.announce(&state);
                     }
                 }
@@ -620,12 +620,22 @@ impl Sessions {
         let group = (start.agents.len() > 1).then(|| self.next.fetch_add(1, Ordering::Relaxed));
         let prompt = start.prompt.trim();
         let mut sessions = Vec::new();
-        for ((agent, launch), tree) in launches.into_iter().zip(trees) {
+        for (index, ((agent, launch), tree)) in launches.into_iter().zip(trees).enumerate() {
             let first_line = prompt.lines().next().unwrap_or_default();
-            let mut title: String = first_line.chars().take(60).collect();
-            if title.is_empty() {
-                title.clone_from(&agent.name);
-            }
+            let title: String = first_line.chars().take(60).collect();
+            // Agents on one prompt are told apart by who they are.
+            let who = match start.agents.iter().filter(|id| **id == agent.id).count() {
+                1 => agent.name.clone(),
+                _ => {
+                    let before = start.agents[..index].iter().filter(|id| **id == agent.id);
+                    format!("{} {}", agent.name, before.count() + 1)
+                }
+            };
+            let title = match (title.is_empty(), group) {
+                (true, _) => who,
+                (false, None) => title,
+                (false, Some(_)) => format!("{who} · {title}"),
+            };
             let cwd = tree.as_ref().map_or(&start.project, |tree| &tree.path).clone();
             let info = SessionInfo {
                 id: self.next.fetch_add(1, Ordering::Relaxed),
@@ -874,6 +884,14 @@ impl State {
 fn default_shell() -> Vec<String> {
     let shell = agents::shell();
     if cfg!(windows) { vec![shell, "-NoLogo".to_owned()] } else { vec![shell, "-l".to_owned()] }
+}
+
+/// Windows gives a program its whole path as title.
+fn short_title(title: &str) -> String {
+    let title = title.trim();
+    let title = title.strip_prefix("Administrator: ").unwrap_or(title);
+    let is_path = title.contains('\\') && title.to_ascii_lowercase().ends_with(".exe");
+    if is_path { program_name(title) } else { title.to_owned() }
 }
 
 fn program_name(path: &str) -> String {
