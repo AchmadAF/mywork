@@ -3,6 +3,7 @@ name: CI
 on:
   push:
     branches: [main]
+    tags: ["v*"]
   pull_request:
 
 # A newer push to the same branch replaces the run in progress.
@@ -19,6 +20,8 @@ defaults:
 
 env:
   CARGO_TERM_COLOR: never
+  # Tells the app whether a daemon is from the same build.
+  RUANG_BUILD: ${{ github.event.pull_request.head.sha || github.sha }}
 
 jobs:
   core:
@@ -39,7 +42,102 @@ jobs:
         if: runner.os == 'Linux'
         run: cargo fmt --all --check
       - name: Lint
-        run: cargo clippy --workspace --all-targets --locked --keep-going -- --deny warnings
+        run: cargo clippy --workspace --exclude ruang-app --all-targets --locked --keep-going -- --deny warnings
       - name: Test
         if: "!cancelled()"
-        run: cargo test --workspace --locked --no-fail-fast
+        run: cargo test --workspace --exclude ruang-app --locked --no-fail-fast
+
+  app:
+    name: App
+    runs-on: windows-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+      - run: rustup show
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: ruang
+          cache-on-failure: true
+      - name: Lint
+        run: cargo clippy --package ruang-app --all-targets --locked -- --deny warnings
+      - name: Test
+        run: cargo test --package ruang-app --locked
+
+  daemon:
+    name: Daemon for Linux
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    env:
+      CARGO_TARGET_X86_64_UNKNOWN_LINUX_MUSL_LINKER: rust-lld
+      CARGO_TARGET_AARCH64_UNKNOWN_LINUX_MUSL_LINKER: rust-lld
+    steps:
+      - uses: actions/checkout@v4
+      - run: rustup target add x86_64-unknown-linux-musl aarch64-unknown-linux-musl
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: ruang
+      - name: Build
+        run: |
+          mkdir -p dist
+          for arch in x86_64 aarch64; do
+            cargo build --release --package ruangd --locked --target "$arch-unknown-linux-musl"
+            cp "target/$arch-unknown-linux-musl/release/ruangd" "dist/ruangd-linux-$arch"
+          done
+          file dist/*
+          ./dist/ruangd-linux-x86_64 --version
+      - uses: actions/upload-artifact@v4
+        with:
+          name: daemon-linux
+          path: ruang/dist
+
+  package:
+    name: Package
+    needs: daemon
+    runs-on: windows-latest
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v4
+      - run: rustup show
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: ruang
+          cache-on-failure: true
+      - name: Build
+        run: cargo build --release --package ruang-app --package ruangd --locked
+      - uses: actions/download-artifact@v4
+        with:
+          name: daemon-linux
+          path: ruang/dist/Ruang
+      - name: Gather
+        shell: bash
+        run: |
+          cp target/release/ruang.exe target/release/ruangd.exe dist/Ruang/
+          dist/Ruang/ruangd.exe --version | tr -d '\r' | awk '{print $NF}' > dist/Ruang/version.txt
+          cat dist/Ruang/version.txt
+          ls -l dist/Ruang
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Ruang-windows-x64
+          path: ruang/dist
+
+  release:
+    name: Release
+    if: startsWith(github.ref, 'refs/tags/v')
+    needs: [core, app, package]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: Ruang-windows-x64
+          path: release
+      - name: Publish
+        working-directory: release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          zip -r Ruang-windows-x64.zip Ruang
+          gh release create "$GITHUB_REF_NAME" Ruang-windows-x64.zip \
+            --repo "$GITHUB_REPOSITORY" --title "Ruang $GITHUB_REF_NAME" --generate-notes

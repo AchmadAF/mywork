@@ -20,7 +20,14 @@ fn ruangd() -> PathBuf {
         .unwrap();
     assert!(status.success());
     let test = std::env::current_exe().unwrap();
-    test.parent().unwrap().parent().unwrap().join("ruangd")
+    test.ancestors().map(|folder| folder.join("ruangd")).find(|path| path.is_file()).unwrap()
+}
+
+/// What the package says of the daemon, taken from itself as in CI.
+fn version(daemon: &Path) -> String {
+    let output = Command::new(daemon).arg("--version").output().unwrap();
+    let line = String::from_utf8(output.stdout).unwrap();
+    line.split_whitespace().last().unwrap().to_owned()
 }
 
 struct Fixture {
@@ -33,8 +40,9 @@ impl Fixture {
         let assets = dir.path().join("assets");
         fs::create_dir(&assets).unwrap();
         fs::create_dir(dir.path().join("home")).unwrap();
-        fs::copy(ruangd(), assets.join("ruangd-linux-x86_64")).unwrap();
-        fs::write(assets.join("version.txt"), env!("CARGO_PKG_VERSION")).unwrap();
+        let daemon = ruangd();
+        fs::copy(&daemon, assets.join("ruangd-linux-x86_64")).unwrap();
+        fs::write(assets.join("version.txt"), version(&daemon)).unwrap();
         Self { dir }
     }
 
