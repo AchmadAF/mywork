@@ -1,0 +1,45 @@
+[workspace]
+resolver = "3"
+members = ["crates/*"]
+
+[workspace.package]
+version = "0.1.0"
+edition = "2024"
+license = "MIT"
+repository = "https://github.com/AchmadAF/mywork"
+publish = false
+
+[workspace.dependencies]
+ruang-ipc = { path = "crates/ruang-ipc" }
+ruang-proto = { path = "crates/ruang-proto" }
+ruang-term = { path = "crates/ruang-term" }
+
+alacritty_terminal = "0.26"
+anyhow = "1"
+base64 = "0.22"
+interprocess = "2.4"
+libc = "0.2"
+log = "0.4"
+notify = "9"
+portable-pty = "0.9"
+postcard = { version = "1.2", default-features = false, features = ["use-std"] }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+tempfile = "3"
+trash = "5.4"
+
+[workspace.lints.rust]
+unsafe_op_in_unsafe_fn = "warn"
+
+[workspace.lints.clippy]
+all = { level = "warn", priority = -1 }
+too_many_arguments = "allow"
+
+[profile.dev]
+debug = 0
+
+[profile.release]
+lto = "thin"
+codegen-units = 1
+strip = true
+panic = "abort"

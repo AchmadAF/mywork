@@ -1,0 +1,28 @@
+[package]
+name = "ruangd"
+description = "Holds the sessions of a host, so that they outlive the app"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+publish.workspace = true
+
+[dependencies]
+anyhow.workspace = true
+notify.workspace = true
+portable-pty.workspace = true
+ruang-ipc.workspace = true
+ruang-proto.workspace = true
+ruang-term.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+trash.workspace = true
+
+[target.'cfg(unix)'.dependencies]
+libc.workspace = true
+
+[dev-dependencies]
+tempfile.workspace = true
+
+[lints]
+workspace = true
