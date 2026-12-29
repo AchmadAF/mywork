@@ -20,10 +20,10 @@ mod status;
 mod terminal;
 mod workspace;
 
-use std::path::PathBuf;
+use std::{path::PathBuf, time::Duration};
 
 use gpui_kit::{
-    component::{Theme, ThemeMode, TitleBar},
+    component::{Theme, ThemeMode, TitleBar, input::CursorBlink},
     *,
 };
 
@@ -54,6 +54,9 @@ fn main() {
         let theme = Theme::global_mut(cx);
         // The browser is on the right and would cover them there.
         theme.notification.placement = Anchor::BottomLeft;
+        // Blinking redraws the window, so it ends when nobody types.
+        let blink = Duration::from_millis(500);
+        theme.cursor_blink = CursorBlink::blinking(blink).with_idle_timeout(Duration::from_secs(5));
         theme.mono_font_size = px(config.font_size);
         terminal::init(cx);
         explorer::init(cx);
