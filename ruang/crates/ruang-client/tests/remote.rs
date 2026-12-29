@@ -20,7 +20,7 @@ fn ruangd() -> PathBuf {
         .unwrap();
     assert!(status.success());
     let test = std::env::current_exe().unwrap();
-    test.parent().unwrap().parent().unwrap().join("ruangd")
+    test.ancestors().map(|folder| folder.join("ruangd")).find(|path| path.is_file()).unwrap()
 }
 
 /// What the package says of the daemon, taken from itself as in CI.
