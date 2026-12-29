@@ -207,6 +207,8 @@ impl FileTab {
             Ok(Response::File { data, stamp }) => (data, stamp),
             // What is open stays open when the file or its host is gone.
             Err(_) if ready => return,
+            // It is read once the host is back.
+            Err(_) if !self.hosts.read(cx).is_connected(&self.host) => return,
             Err(error) => {
                 self.state = State::Failed(error.into());
                 return;
