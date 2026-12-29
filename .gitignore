@@ -1,0 +1,18 @@
+# Rust
+/ruang/target/
+**/*.rs.bk
+
+# Rahasia dan pengaturan lokal
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+.claude/settings.local.json
+
+# Editor dan sistem operasi
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db
+desktop.ini
