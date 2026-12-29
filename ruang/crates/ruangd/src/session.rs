@@ -385,13 +385,14 @@ impl Sessions {
                 }
                 TermEvent::Title(title) => {
                     // Agents animate their titles; a shell's says where it is.
-                    let title = short_title(&title);
+                    let title = title.trim();
                     if state.info.agent.is_none()
                         && !state.renamed
                         && !title.is_empty()
+                        && !is_program_path(title)
                         && state.info.title != title
                     {
-                        state.info.title = title;
+                        state.info.title = title.to_owned();
                         self.announce(&state);
                     }
                 }
@@ -886,12 +887,10 @@ fn default_shell() -> Vec<String> {
     if cfg!(windows) { vec![shell, "-NoLogo".to_owned()] } else { vec![shell, "-l".to_owned()] }
 }
 
-/// Windows gives a program its whole path as title.
-fn short_title(title: &str) -> String {
-    let title = title.trim();
-    let title = title.strip_prefix("Administrator: ").unwrap_or(title);
-    let is_path = title.contains('\\') && title.to_ascii_lowercase().ends_with(".exe");
-    if is_path { program_name(title) } else { title.to_owned() }
+/// Whether a title is the one Windows gives by itself, the path of the
+/// program, which says less than the folder.
+fn is_program_path(title: &str) -> bool {
+    title.contains('\\') && title.to_ascii_lowercase().ends_with(".exe")
 }
 
 fn program_name(path: &str) -> String {
