@@ -80,7 +80,7 @@ impl Default for Config {
             dark: true,
             font_size: 13.,
             max_local_agents: 2,
-            search: "https://duckduckgo.com/?q=".to_owned(),
+            search: "https://www.google.com/search?q=".to_owned(),
         }
     }
 }
