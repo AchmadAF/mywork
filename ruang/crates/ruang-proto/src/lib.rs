@@ -171,6 +171,11 @@ pub enum Request {
 
     /// Looks for the projects on the host.
     FindProjects,
+
+    /// Serves a folder over HTTP, reloading pages as its files change.
+    LiveServer {
+        path: String,
+    },
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -192,6 +197,10 @@ pub enum Response {
     Commit(String),
     /// The last used first.
     Projects(Vec<FoundProject>),
+    /// The port the folder is served on, at `127.0.0.1`.
+    LiveServer {
+        port: u16,
+    },
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]

@@ -115,6 +115,20 @@ jobs:
           dist/Ruang/ruangd.exe --version | tr -d '\r' | awk '{print $NF}' > dist/Ruang/version.txt
           cat dist/Ruang/version.txt
           ls -l dist/Ruang
+      - name: Install Inno Setup
+        run: choco install innosetup -y --no-progress
+      - name: Build installer
+        shell: pwsh
+        run: |
+          $iscc = @(
+            "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe",
+            "$env:ProgramFiles\Inno Setup 6\ISCC.exe"
+          ) | Where-Object { Test-Path $_ } | Select-Object -First 1
+          if (-not $iscc) { throw "ISCC.exe not found" }
+          $version = (Get-Content "dist/Ruang/version.txt" -TotalCount 1).Trim()
+          & $iscc "installer\Ruang.iss" "/DAppVersion=$version"
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          Get-Item "dist/Ruang-Setup-x64.exe"
       - uses: actions/upload-artifact@v4
         with:
           name: Ruang-windows-x64
@@ -139,5 +153,5 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           zip -r Ruang-windows-x64.zip Ruang
-          gh release create "$GITHUB_REF_NAME" Ruang-windows-x64.zip \
+          gh release create "$GITHUB_REF_NAME" Ruang-windows-x64.zip Ruang-Setup-x64.exe \
             --repo "$GITHUB_REPOSITORY" --title "Ruang $GITHUB_REF_NAME" --generate-notes

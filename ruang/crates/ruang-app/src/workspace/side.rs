@@ -398,6 +398,10 @@ impl Workspace {
             this.show_project(Some(project.clone()), cx);
             this.new_terminal(project.host.into(), project.path, window, cx);
         }))
+        .item(act("Live server", |this, project, window, cx| {
+            this.show_project(Some(project), cx);
+            this.live_server(window, cx);
+        }))
         .item(act("Lihat perubahan", |this, project, window, cx| {
             this.open_review(&project, window, cx);
         }))

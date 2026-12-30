@@ -195,6 +195,23 @@ fn requests_that_fail_say_why() {
     assert!(app.try_request(input).unwrap_err().contains("gone"));
 }
 
+#[test]
+fn serves_a_folder_for_live_reload() {
+    let daemon = Daemon::new();
+    let folder = daemon.work();
+    std::fs::write(std::path::Path::new(&folder).join("index.html"), "<h1>hi</h1>").unwrap();
+    let mut app = App::connect(&daemon);
+    let Response::LiveServer { port } = app.request(Request::LiveServer { path: folder }) else {
+        panic!("no live server");
+    };
+    let mut stream = std::net::TcpStream::connect(("127.0.0.1", port)).unwrap();
+    std::io::Write::write_all(&mut stream, b"GET / HTTP/1.1\r\nHost: localhost\r\n\r\n").unwrap();
+    let mut page = String::new();
+    std::io::Read::read_to_string(&mut stream, &mut page).unwrap();
+    assert!(page.contains("<h1>hi</h1>"), "{page}");
+    assert!(page.contains("/__ruang_live"), "{page}");
+}
+
 #[cfg(unix)]
 mod with_agents {
     use super::*;

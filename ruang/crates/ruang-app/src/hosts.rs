@@ -413,6 +413,8 @@ pub enum Wish {
     },
     Error(String),
     Info(String),
+    /// Serves the active project and shows it in the browser.
+    LiveServer,
     /// Something the workspace shows of the view changed.
     Changed,
 }

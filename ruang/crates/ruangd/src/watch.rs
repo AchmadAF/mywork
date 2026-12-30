@@ -96,7 +96,7 @@ impl Watch {
     }
 }
 
-fn on_windows_drive(path: &Path) -> bool {
+pub(crate) fn on_windows_drive(path: &Path) -> bool {
     cfg!(target_os = "linux")
         && path.to_str().and_then(|path| path.strip_prefix("/mnt/")).is_some_and(|rest| {
             let mut chars = rest.chars();

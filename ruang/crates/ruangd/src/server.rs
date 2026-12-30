@@ -18,7 +18,9 @@ use ruang_proto::{
 };
 
 use crate::{
-    agents, files, git, projects,
+    agents, files, git,
+    live::LiveServers,
+    projects,
     session::{Client, Sessions},
     watch::Watch,
 };
@@ -26,15 +28,17 @@ use crate::{
 pub fn serve() -> Result<()> {
     let listener = ruang_ipc::listen()?;
     let sessions = Sessions::load(ruang_ipc::state_dir()?);
+    let live = Arc::new(LiveServers::default());
     let next = AtomicU64::new(1);
     for stream in listener.incoming() {
         match stream {
             Ok(stream) => {
                 let id = next.fetch_add(1, Ordering::Relaxed);
                 let sessions = sessions.clone();
+                let live = live.clone();
                 thread::spawn(move || {
                     // Fails when the app goes away in the middle of something.
-                    let _ = client(id, stream, &sessions);
+                    let _ = client(id, stream, &sessions, &live);
                     sessions.remove_client(id);
                 });
             }
@@ -61,7 +65,12 @@ fn host_info() -> HostInfo {
     }
 }
 
-fn client(id: u64, stream: Stream, sessions: &Arc<Sessions>) -> Result<()> {
+fn client(
+    id: u64,
+    stream: Stream,
+    sessions: &Arc<Sessions>,
+    live: &Arc<LiveServers>,
+) -> Result<()> {
     let stream = Arc::new(stream);
     let mut reader = BufReader::new(&*stream);
     let Some(ClientMessage::Hello { version }) = read_message(&mut reader)? else {
@@ -122,12 +131,12 @@ fn client(id: u64, stream: Stream, sessions: &Arc<Sessions>) -> Result<()> {
             }
             // In order and at once, as typing is.
             request if is_quick(&request) => {
-                respond(&client, handle(request, &client, sessions));
+                respond(&client, handle(request, &client, sessions, live));
             }
             request => {
-                let (client, sessions) = (client.clone(), sessions.clone());
+                let (client, sessions, live) = (client.clone(), sessions.clone(), live.clone());
                 thread::spawn(move || {
-                    respond(&client, handle(request, &client, &sessions));
+                    respond(&client, handle(request, &client, &sessions, &live));
                 });
             }
         }
@@ -163,7 +172,12 @@ fn is_quick(request: &Request) -> bool {
     )
 }
 
-fn handle(request: Request, client: &Client, sessions: &Arc<Sessions>) -> Result<Response> {
+fn handle(
+    request: Request,
+    client: &Client,
+    sessions: &Arc<Sessions>,
+    live: &LiveServers,
+) -> Result<Response> {
     let done = |result: Result<()>| result.map(|()| Response::Done);
     match request {
         Request::ListSessions => Ok(Response::Sessions(sessions.list())),
@@ -211,6 +225,7 @@ fn handle(request: Request, client: &Client, sessions: &Arc<Sessions>) -> Result
         Request::KeepSession { session, force } => done(sessions.keep(session, force)),
 
         Request::FindProjects => projects::find().map(Response::Projects),
+        Request::LiveServer { path } => live.start(&path).map(|port| Response::LiveServer { port }),
 
         // Handled by the caller, which has the watcher.
         Request::Watch { .. } => Ok(Response::Done),

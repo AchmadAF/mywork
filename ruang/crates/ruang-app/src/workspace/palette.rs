@@ -132,6 +132,7 @@ impl Workspace {
                     this.new_terminal(host, folder, window, cx);
                 }),
             ),
+            entry(IconName::Play, "Live server", "", act(cx, Self::live_server)),
             entry(
                 IconName::Globe,
                 "Buka browser",

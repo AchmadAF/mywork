@@ -524,6 +524,14 @@ impl Render for Browser {
                     }
                 },
             )))
+            .child(
+                Button::new("live-server")
+                    .ghost()
+                    .small()
+                    .icon(IconName::Play)
+                    .tooltip("Live server proyek ini")
+                    .on_click(cx.listener(|_, _, _, cx| cx.emit(Wish::LiveServer))),
+            )
             .child(div().flex_1().min_w_0().child(Input::new(&self.address).small()))
             .child(tool("devtools", IconName::Settings2, "Alat pengembang").on_click(cx.listener(
                 |this, _, _, cx| {

@@ -981,6 +981,7 @@ impl Workspace {
             Wish::OpenTerminal { host, folder } => self.new_terminal(host, folder, window, cx),
             Wish::OpenSession { host, session } => self.open_session(host, session, window, cx),
             Wish::Compare { host, group } => self.open_compare(host, group, window, cx),
+            Wish::LiveServer => self.live_server(window, cx),
             // Later, as dialogs are drawn by the window around this view.
             Wish::Prompt { title, value, done } => window.defer(cx, move |window, cx| {
                 dialogs::prompt(title, None, value, done, window, cx);
@@ -1007,6 +1008,32 @@ impl Workspace {
                 Ok(url) => this.browser.update(cx, |browser, cx| browser.open(url, window, cx)),
                 Err(error) => {
                     let text = format!("Port belum bisa diteruskan: {error:#}");
+                    this.report(Notification::error(text), window, cx);
+                }
+            });
+        })
+        .detach();
+    }
+
+    /// Serves the active project on a port of its host and opens it as a page
+    /// that reloads as its files change.
+    fn live_server(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let Some(project) = self.config.active_project.clone() else {
+            let note = Notification::info("Pilih proyek dulu, lalu buka live server-nya.");
+            self.report(note, window, cx);
+            return;
+        };
+        let host = HostKey::from(project.host);
+        let answer = self.hosts.read(cx).request(&host, Request::LiveServer { path: project.path });
+        cx.spawn_in(window, async move |this, cx| {
+            let answer = answer.await;
+            let _ = this.update_in(cx, |this, window, cx| match answer {
+                Ok(Response::LiveServer { port }) => {
+                    this.open_url(&host, format!("http://localhost:{port}/"), window, cx);
+                }
+                Ok(_) => {}
+                Err(error) => {
+                    let text = format!("Live server gagal dimulai: {error}");
                     this.report(Notification::error(text), window, cx);
                 }
             });

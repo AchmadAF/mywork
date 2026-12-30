@@ -9,10 +9,12 @@ pengelola agen AI di atasnya. Ditulis dalam Rust dengan GPUI Kit. Kodenya ada di
 ### Memasang
 
 1. Buka [Releases](https://github.com/AchmadAF/mywork/releases) dan unduh
-   `Ruang-windows-x64.zip`. Hasil build setiap pull request juga ada di halaman
-   Actions, dengan nama artifact yang sama.
-2. Ekstrak ke folder mana saja, lalu jalankan `ruang.exe`. Semua file di folder itu
-   harus tetap bersama, karena `ruangd` di dalamnya dipasang ke host lain.
+   `Ruang-Setup-x64.exe` (pemasang) atau `Ruang-windows-x64.zip` (portable). Hasil
+   build setiap pull request juga ada di halaman Actions, dengan nama artifact
+   `Ruang-windows-x64` (tanpa pemasang).
+2. Jalankan pemasang, atau ekstrak zip ke folder mana saja lalu jalankan `ruang.exe`.
+   Semua file di folder itu harus tetap bersama, karena `ruangd` di dalamnya
+   dipasang ke host lain.
 
 Aplikasinya belum ditandatangani, jadi Windows SmartScreen bisa memberi peringatan
 saat pertama kali dibuka.
@@ -23,10 +25,13 @@ saat pertama kali dibuka.
   komputer lain lewat SSH. Tambahkan dengan "Tambah host" di kiri atas.
 - Di setiap host berjalan `ruangd`, yang memegang terminal dan agen. Jendela boleh
   ditutup; pekerjaan tetap jalan dan muncul lagi saat dibuka.
-- **Proyek** adalah folder di sebuah host. `ruangd` mencarinya sendiri: repository Git
-  dan folder berisi `package.json`, `Cargo.toml`, dan sejenisnya, di folder home dan
-  drive tetap. Yang terakhir dipakai tampil lebih dulu. Klik kanan untuk memulai agen,
-  membuka terminal, melihat perubahan, menyematkan, atau menyembunyikan.
+- **Proyek** adalah folder di sebuah host. "Cari proyek lagi" di menu host membuat
+  `ruangd` mencarinya: repository Git dan folder berisi `package.json`, `Cargo.toml`,
+  dan sejenisnya, di folder home dan drive tetap. Yang terakhir dipakai tampil lebih
+  dulu. Klik kanan untuk memulai agen, membuka terminal, live server, melihat perubahan,
+  menyematkan, atau menyembunyikan.
+- **Live server**: tombol play di panel browser, atau "Live server" di menu proyek,
+  menyajikan folder proyek di `localhost` dan memuat ulang halaman setiap file berubah.
 - **Mode tab** (`Ctrl+Shift+M`) menjadikan file, agen, terminal, dan browser tab yang
   masing-masing memenuhi jendela. `F11` untuk layar penuh.
 - **Cari** (`Ctrl+Shift+P`) menemukan sesi, proyek, dan perintah.
