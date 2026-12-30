@@ -43,31 +43,31 @@ fn config(base: &ThemeConfig, dark: bool) -> ThemeConfig {
     config.radius = Some(8);
     config.radius_lg = Some(14);
     colors!(config.colors, dark,
-        background: "#f6f8fb", "#0e1116";
-        foreground: "#10151d", "#f2f5fa";
+        background: "#f6f8fb", "#0a0a0a";
+        foreground: "#10151d", "#fafafa";
         border: "#1018281f", "#ffffff1f";
         input: "#10182838", "#ffffff33";
-        ring: "#2563eb", "#5b93ff";
-        caret: "#10151d", "#f2f5fa";
+        ring: "#2563eb", "#d4d4d4";
+        caret: "#10151d", "#fafafa";
         muted: "#1018280f", "#ffffff14";
-        muted_foreground: "#465163", "#aab5c5";
+        muted_foreground: "#465163", "#a3a3a3";
         accent: "#10182814", "#ffffff1a";
         accent_foreground: "#10151d", "#ffffff";
-        primary: "#2563eb", "#2f6bea";
-        primary_hover: "#1d57d6", "#2a61d8";
-        primary_active: "#1a4dbf", "#2559c9";
-        primary_foreground: "#ffffff", "#ffffff";
+        primary: "#2563eb", "#fafafa";
+        primary_hover: "#1d57d6", "#e5e5e5";
+        primary_active: "#1a4dbf", "#d4d4d4";
+        primary_foreground: "#ffffff", "#0a0a0a";
         secondary: "#10182812", "#ffffff17";
         secondary_hover: "#1018281c", "#ffffff24";
         secondary_active: "#10182826", "#ffffff2e";
-        secondary_foreground: "#10151d", "#f2f5fa";
-        popover: "#fbfcfef7", "#181c24f7";
-        popover_foreground: "#10151d", "#f2f5fa";
+        secondary_foreground: "#10151d", "#fafafa";
+        popover: "#fbfcfef7", "#171717f7";
+        popover_foreground: "#10151d", "#fafafa";
         list: NONE, NONE;
         list_hover: "#10182810", "#ffffff14";
-        list_active: "#2563eb24", "#4c8dff3d";
-        list_active_border: "#2563eb80", "#5b93ff99";
-        selection: "#2563eb40", "#4c8dff59";
+        list_active: "#2563eb24", "#ffffff26";
+        list_active_border: "#2563eb80", "#ffffff59";
+        selection: "#2563eb40", "#ffffff40";
         sidebar: NONE, NONE;
         sidebar_border: NONE, NONE;
         tab_bar: NONE, NONE;
@@ -78,15 +78,15 @@ fn config(base: &ThemeConfig, dark: bool) -> ThemeConfig {
         scrollbar: NONE, NONE;
         scrollbar_thumb: "#10182840", "#ffffff38";
         scrollbar_thumb_hover: "#10182866", "#ffffff59";
-        drag_border: "#2563eb", "#5b93ff";
-        overlay: "#10182840", "#05070b99";
+        drag_border: "#2563eb", "#ffffff";
+        overlay: "#10182840", "#00000099";
     );
     if let Some(highlight) = &mut config.highlight {
         // The editor lies on the glass too.
         highlight.editor_background = Some(transparent_black());
         // Long lines pass below the line numbers, which must cover them.
         highlight.editor_gutter_background =
-            Some(rgb(if dark { 0x161b24 } else { 0xe9edf4 }).into());
+            Some(rgb(if dark { 0x161616 } else { 0xe9edf4 }).into());
         highlight.editor_active_line =
             Some(if dark { white().opacity(0.06) } else { black().opacity(0.05) });
     }
@@ -161,8 +161,8 @@ pub fn panel(thick: bool, cx: &App) -> Div {
     let theme = cx.theme();
     let dark = theme.is_dark();
     let (top, bottom, edge, alpha) = match (dark, thick) {
-        (true, true) => (0x1b212c, 0x0d1016, 0.16, 0.64),
-        (true, false) => (0x1b212c, 0x0d1016, 0.16, 0.42),
+        (true, true) => (0x1c1c1c, 0x0c0c0c, 0.16, 0.64),
+        (true, false) => (0x1c1c1c, 0x0c0c0c, 0.16, 0.42),
         (false, true) => (0xffffff, 0xf3f6fb, 0.75, 0.74),
         (false, false) => (0xffffff, 0xf3f6fb, 0.75, 0.50),
     };
@@ -214,7 +214,17 @@ pub fn picture(backdrop: Backdrop, dark: bool) -> RenderImage {
         Backdrop::Wallpaper => wallpaper().unwrap_or_else(aurora),
         Backdrop::Aurora => aurora(),
     };
+    // The dark glass is black and white, so the picture behind it is too.
+    let small = if dark { monochrome(&small) } else { small };
     RenderImage::new(vec![Frame::new(soften(&small, dark))])
+}
+
+fn monochrome(picture: &RgbImage) -> RgbImage {
+    RgbImage::from_fn(picture.width(), picture.height(), |x, y| {
+        let [r, g, b] = picture.get_pixel(x, y).0;
+        let grey = (f32::from(r) * 0.3 + f32::from(g) * 0.6 + f32::from(b) * 0.1).round() as u8;
+        Rgb([grey, grey, grey])
+    })
 }
 
 fn wallpaper() -> Option<RgbImage> {

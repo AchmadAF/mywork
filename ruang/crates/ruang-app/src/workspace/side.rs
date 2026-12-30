@@ -65,7 +65,6 @@ impl Workspace {
         if !self.hosts.read(cx).is_current(host) || !self.scanning.insert(host.clone()) {
             return;
         }
-        self.scanned.insert(host.clone());
         let answer = self.hosts.read(cx).request(host, Request::FindProjects);
         let host = host.clone();
         cx.spawn(async move |this, cx| {
@@ -213,7 +212,6 @@ impl Workspace {
     fn remove_host(&mut self, host: &HostKey, window: &mut Window, cx: &mut Context<Self>) {
         self.config.projects.retain(|project| project.host != host.as_ref());
         self.config.found.retain(|found| found.host != host.as_ref());
-        self.scanned.remove(host);
         if self.config.active_project.as_ref().is_some_and(|at| at.host == host.as_ref()) {
             self.show_project(None, cx);
         }

@@ -141,9 +141,7 @@ pub struct Workspace {
     /// What shows through the glass, once it is made.
     picture: Option<Arc<RenderImage>>,
     painting: Option<Task<()>>,
-    /// The hosts whose projects were looked for since the app started, and
-    /// those where that still goes on.
-    scanned: HashSet<HostKey>,
+    /// The hosts where projects are still being looked for.
     scanning: HashSet<HostKey>,
     /// The hosts all of whose projects are listed.
     unfolded: HashSet<HostKey>,
@@ -197,7 +195,6 @@ impl Workspace {
             tab_columns: cx.new(|_| ResizableState::default()),
             picture: None,
             painting: None,
-            scanned: HashSet::new(),
             scanning: HashSet::new(),
             unfolded: HashSet::new(),
             wsl: Vec::new(),
@@ -855,9 +852,6 @@ impl Workspace {
                 self.forget_gone(host, window, cx);
                 self.sync(window, cx);
                 self.reopen_ports(host, cx);
-                if !self.scanned.contains(host) {
-                    self.find_projects(host, cx);
-                }
             }
             HostsEvent::Disconnected(_) => cx.notify(),
             HostsEvent::Session { host, before, info } => {
@@ -1092,6 +1086,8 @@ impl Workspace {
                 .icon(icon)
                 .tooltip(tip)
                 .selected(on)
+                // The title bar drags the window; a press on a control is its own.
+                .occlude()
                 .on_click(move |_, window, cx| act(window, cx))
         };
         let project = config.active_project.as_ref().map_or("Ruang".to_owned(), |project| {
@@ -1173,6 +1169,7 @@ impl Workspace {
                         .rounded(px(14.))
                         .icon(IconName::Bot)
                         .label("Agen baru")
+                        .occlude()
                         .on_click(cx.listener(|this, _, window, cx| this.new_agent(window, cx))),
                 )
                 .when(!in_tabs, |this| {
@@ -1304,6 +1301,7 @@ impl Workspace {
             .small()
             .icon(IconName::Plus)
             .tooltip("Terminal baru (Ctrl+Shift+T)")
+            .occlude()
             .on_click(cx.listener(|this, _, window, cx| {
                 let (host, folder) = this.current_place(cx);
                 this.new_terminal(host, folder, window, cx);
